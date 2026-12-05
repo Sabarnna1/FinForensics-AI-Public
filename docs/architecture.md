@@ -1,0 +1,59 @@
+# Phase 2.0 architecture
+
+## Data flow
+
+```text
+Next.js dashboard
+  -> FastAPI import preview -> Pandas readers -> proposals and temporary parsed batch
+  -> upload ID + reviewed mapping -> staged cell lookup -> currency/unit and period validation -> SQLite
+  -> per-series financial history -> FAL rules and NumPy/SciPy digit analysis
+  <- case evidence, chart observations, CSV and XLSX exports
+  -> audit scope and cursor -> revision index -> archived versus current comparison
+  <- revision page and CSV download
+```
+
+`app/workbook.tsx` handles multi-file proposals and analyst review. `app/entry.tsx` retains manual entry, CSV and explicit Excel mapping, and accepts independent Benford populations. `app/page.tsx`, `app/history.tsx`, and `app/evidence.tsx` render the historical filters, Recharts graphs, yearly flags, and source cells.
+
+## API contracts and audit
+
+`backend/main.py` binds Pydantic wire models from `backend/contracts.py` to the API operations. The offline exporter writes `docs/openapi.json`. The generator converts it to `app/api.generated.ts`, and `app/api.ts` adapts those generated types for components and handles fetch errors. CI checks both generated files against FastAPI. [Phase 1.3D contract workflow](phase-1.3D-api-contracts.md)
+
+`app/revisions.tsx` owns audit filters and cursor navigation. The repository selects a bounded page of indexed revisions and the exact current statement for each archived scope in one read transaction. Audit comparisons use the stored amounts, provenance and reconciliation warnings, omitting digit arrays. Audit CSV is page-scoped. Financial XLSX generation skips in-memory blank cells while retaining the worksheet layout and contents. [Phase 1.3E audit and benchmark](phase-1.3E-audit-performance.md)
+
+## Ingestion and mapping
+
+- `backend/imports.py` owns CSV, standard and manual Excel imports, annual labels, and spreadsheet safety bounds. Pandas reads XLSX with openpyxl and binary XLS with xlrd. Formula values come from the file cache. The app does not execute or recalculate workbook formulas.
+- `backend/workbooks.py` detects annual headers and statement boundaries. `backend/moneycontrol.py` applies verified statement signatures and exact labels on populated Moneycontrol lines, including reported zeros. Truly ambiguous candidates remain for review. Source evidence includes the workbook, sheet, cell, original label, unit, numeric parse and original raw value. Both the staged and legacy confirmation routes validate the user's selections using the same mapper.
+- `backend/staging.py` holds parsed blocks in bounded process-local memory. The new preview returns an opaque upload ID. Confirmation claims it during mapping and persistence, releases it on failure within the original TTL, and consumes it after SQLite commits. Restart clears all pending previews. [Phase 1.3C staging design](phase-1.3C-staging.md)
+- Source values are stored in crores of the declared currency after deterministic scaling. Source currency is never converted. Known sheet metadata is protected against a contradictory manual selection. Period or line annotations can carry units. Unresolved conflicting declarations require the user to select a different source block or use the explicit mapping flow.
+- The mapper distinguishes a filing basis, a period key and an input scale. It can retain overlapping standalone and consolidated years without blending the numbers. Moneycontrol and Screener name recognition identifies layout conventions. It does not assert that downloaded figures are audited or that vendor exports contain every Beneish variable.
+
+## Persistence and comparability
+
+The SQLite schema separates `companies`, `financial_statements`, `digit_samples`, `period_revisions` and `schema_migrations`. Period identity is case, reporting basis, currency and fiscal ending year. Flexible amounts and provenance remain statement-level JSON. A migration reads legacy Pydantic models, creates a verified SQLite backup, and verifies reconstructed cases before committing. [Schema and migration guide](phase-1.3A-database.md)
+
+Each repository operation uses a separate connection with foreign keys, a ten-second busy timeout, WAL and FULL synchronous mode. Reads that span queries use one snapshot. Imports and revisions use a single immediate transaction. The list query ranks reporting series in SQL and reads at most the current period and its immediate predecessor for each issuer. Annual digit history reads only matching sample rows within the requested series and years.
+
+`backend/analysis.py` sorts the full series and calculates each period independently. It only pairs a year with its immediate predecessor in the same reporting series. A changed fiscal year-end month or a month present on only one of the two periods makes that pair unavailable. Both unknown months preserve legacy behavior. For a filtered range the first visible year can still use a valid predecessor outside the range. The default summary uses the most recent series, with consolidated preferred at a tied latest year.
+
+Relative growth, cash conversion, and FAL ratios distinguish missing inputs from explicit zero and invalid denominators. Checks are provided for balance sheet totals, asset subtotals, cash movement and borrowings. Missing inputs for these checks are left unevaluated. The original five-rule weighting and Beneish coefficients are unchanged.
+
+## Digit populations and exports
+
+A company can store one independently submitted annual digit sample per reporting series and year, plus an unassigned sample for compatibility. Matching population identifiers, units and analyst attestations are required for inference on pooled transaction samples. Moneycontrol candidates are stored separately in each period payload as source observations. `GET /api/cases/{key}/statement-digits` returns a descriptive scope, source rows, exclusions and digit results for one statement type. An annual or compatible range preview never generates an inferential p-value or flag. Re-upload original files for observations omitted by older releases.
+
+The case export endpoints return the selected date range or all series. The long-form CSV and XLSX include Altman variants and components, reported and derived values, original coordinates, validation warnings and explicitly submitted Benford sample results. Automatic statement observations are accessible through their dedicated preview and API route. Uploaded workbook binaries are read for the request. Case figures, mapped provenance, revision snapshots and digit observations are stored locally.
+
+## Model diagnostics
+
+`backend/analysis.py` exposes per-period derived amounts and status and attaches current/prior input evidence to Beneish components. The Altman variant is stored as a company field and dated market equity lives with the statement. The repository assembles the existing API models. `app/diagnostics.tsx` renders completeness, Altman and automatic statement samples. The financial tables share `app/input-evidence.tsx`.
+
+## Runtime boundaries
+
+The browser communicates with the FastAPI origin configured by `NEXT_PUBLIC_API_URL`. The quantitative platform runs locally. The optional AI Financial Analyst tab uses `backend/providers.py` to invoke Groq after explicit opt-in, or the local mock. No inference call occurs during standard analysis or ingestion. The manual deployment workflow only builds the static frontend. A shared deployment requires separate API hosting and access control for user cases. [Interpretation architecture and privacy](phase-2.0-llm.md)
+
+The server's normal entry point applies a loopback HTTP Host allowlist, rejects cross-origin browser writes before import and persistence, and limits request bodies before parsing. CORS continues to govern which configured frontend origins can read responses. `npm run test:e2e` uses ephemeral ports and a separate database. [Phase 1.4 verification and security boundaries](phase-1.4-validation.md)
+
+## Calculation reuse
+
+`backend/caching.py` wraps the financial engine with bounded, process-local response, period, digit-result and simulation caches. A saved detail read takes a single SQLite snapshot and hashes the projected rows. A response hit can skip financial input hydration and serialization. A range miss can reuse previously calculated fiscal periods and eligible digit reports. The statistical null is shared by matching simulation configuration while observed digit calculations remain scoped to the case and sample. SQLite schema and writes retain their Phase 1.3A behavior. [Phase 1.3B cache design](phase-1.3B-caching.md)

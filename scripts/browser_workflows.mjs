@@ -1,0 +1,331 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+
+const workbookPaths = ["balance-sheet", "profit-loss", "cash-flow"].map(name =>
+  resolve("references/sample_imports/tcs-" + name + ".xlsx"));
+const visible = locator => locator.waitFor({ state: "visible", timeout: 25000 });
+
+export async function browserWorkflows(browser, { api, ui }) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(18000);
+  const failures = [];
+  const pendingErrors = [];
+  let previewCount = 0, savedCount = 0, briefCount = 0;
+  let expectsBriefFailure = false;
+  page.on("pageerror", error => failures.push(error.message));
+  page.on("console", message => {
+    if (["warning", "error"].includes(message.type())) pendingErrors.push([message.text(), message.location().url]);
+  });
+  page.on("requestfailed", request => {
+    const error = request.failure()?.errorText;
+    if (!error?.includes("ERR_ABORTED")) failures.push(error + " " + new URL(request.url()).pathname);
+  });
+  page.on("response", response => {
+    const path = new URL(response.url()).pathname;
+    if (path === "/api/import/workbooks/preview" && response.ok()) previewCount++;
+    if (path === "/api/import/workbooks/confirm" && response.status() === 201) savedCount++;
+    if (path.endsWith("/ai-brief")) briefCount++;
+    if (response.status() >= 400 && !(path === "/api/import/workbooks/confirm" && response.status() === 400) &&
+        !(expectsBriefFailure && path.endsWith("/ai-brief") && response.status() === 502)) {
+      failures.push(response.status() + " " + path);
+    }
+  });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const heading = name => page.getByRole("heading", { name, exact: true });
+  const inspect = name => button("Inspect " + name);
+  const select = (label, value) => page.getByLabel(label, { exact: true }).selectOption(value);
+  const evidence = page.getByRole("region", { name: "Company evidence" });
+  const dialog = page.getByRole("dialog");
+  const field = label => dialog.getByLabel(label, { exact: true });
+
+  async function download(locator, extension) {
+    const next = page.waitForEvent("download");
+    await locator.click();
+    const file = await next;
+    assert.ok(file.suggestedFilename().endsWith(extension));
+    assert.equal(await file.failure(), null);
+    const path = await file.path();
+    const bytes = readFileSync(path);
+    assert.ok(bytes.length > 100);
+    if (extension === ".xlsx") assert.equal(bytes.subarray(0, 2).toString(), "PK");
+    return bytes;
+  }
+
+  try {
+    await page.goto(ui);
+    assert.equal((await context.request.get(ui + "/favicon.ico")).status(), 200);
+    await visible(heading("Company screener"));
+    await visible(page.locator(".screen-table tbody tr").first());
+    const first = await page.locator(".screen-table tbody tr").first().getByRole("rowheader").innerText();
+    await button("Review score").click();
+    assert.equal(await page.getByRole("columnheader", { name: "Review score" }).getAttribute("aria-sort"), "ascending");
+    assert.notEqual(await page.locator(".screen-table tbody tr").first().getByRole("rowheader").innerText(), first);
+    await page.getByRole("searchbox").fill("no-match-qa");
+    await visible(page.getByText("No companies match these filters."));
+    await page.getByRole("searchbox").fill("");
+    await select("Company universe", "IPO");
+    await visible(page.locator(".screen-table tbody").getByText("IPO candidate", { exact: true }).first());
+    assert.equal(await page.locator(".screen-table tbody").getByText("Listed", { exact: true }).count(), 0);
+    await select("Company universe", "");
+    await select("Review priority", "High");
+    await visible(page.locator(".screen-table tbody").getByText("High", { exact: true }).first());
+    await select("Review priority", "");
+    await button("My cases").click();
+    await visible(page.getByText("No saved cases in this universe. Add financials to begin."));
+    console.log("PASS dashboard, datasets, search, universe and priority filters, score sorting");
+
+    await button("Add financials").click();
+    await button("Original workbooks").click();
+    let injectInvalid = false;
+    await page.route("**/api/import/workbooks/confirm?*", async route => {
+      if (!injectInvalid) return route.continue();
+      injectInvalid = false;
+      await route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), upload_id: "invalid-qa-id" }) });
+    });
+    const chooser = page.waitForEvent("filechooser");
+    await button("Choose Excel Files").press("Enter");
+    await (await chooser).setFiles(workbookPaths.slice(0, 2));
+    await visible(dialog.getByText(/statement blocks detected/));
+    assert.equal(await dialog.getByRole("list", { name: "Selected workbooks" }).getByRole("listitem").count(), 2);
+    await button("Remove " + basename(workbookPaths[1])).click();
+    await visible(dialog.getByText(/statement blocks detected/));
+    assert.equal(await dialog.getByRole("list", { name: "Selected workbooks" }).getByRole("listitem").count(), 1);
+    await dialog.getByRole("region", { name: "Original financial workbooks" }).evaluate((element, files) => {
+      const transfer = new DataTransfer();
+      for (const { name, bytes } of files) transfer.items.add(new File([Uint8Array.from(atob(bytes), ch => ch.charCodeAt(0))],
+        name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      for (const name of ["dragenter", "dragover", "drop"]) element.dispatchEvent(new DragEvent(name, { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, workbookPaths.slice(1).map(path => ({ name: basename(path), bytes: readFileSync(path).toString("base64") })));
+    await visible(dialog.getByText(/6 statement blocks detected/));
+    assert.equal(await dialog.getByRole("list", { name: "Selected workbooks" }).getByRole("listitem").count(), 3);
+    await field("Company name").fill("Validation TCS");
+    await field("Symbol").fill("TCS-QA");
+    const balance = dialog.locator("details.workbook-block").filter({ hasText: "Balance sheet · Standalone" });
+    await balance.locator("summary").click();
+    const optional = balance.locator(".mapping-list label").filter({ hasText: /^Reported EBIT/ }).locator("select");
+    const original = await optional.inputValue();
+    await optional.selectOption({ label: await optional.locator("option").nth(1).textContent() });
+    assert.notEqual(await optional.inputValue(), original);
+    await optional.selectOption(original);
+    const confirm = () => dialog.getByRole("checkbox", { name: /I confirm the selected blocks/ }).check();
+    await confirm();
+    injectInvalid = true;
+    await button("Save mapped history").click();
+    await visible(dialog.getByRole("alert").filter({ hasText: /upload ID is invalid/i }));
+    await button("Preview selected files again").click();
+    await visible(dialog.getByText(/6 statement blocks detected/));
+    await confirm();
+    const confirmation = page.waitForRequest(request => request.url().includes("/workbooks/confirm"));
+    await button("Save mapped history").click();
+    const request = await confirmation;
+    assert.match(request.headers()["content-type"], /^application\/json/);
+    assert.deepEqual(Object.keys(request.postDataJSON()).sort(), ["mapping", "upload_id"]);
+    await visible(evidence.getByText(/Financial history saved from 3 workbooks/));
+    await visible(evidence.getByRole("heading", { name: "Validation TCS" }));
+    assert.equal(previewCount, 4);
+    assert.equal(savedCount, 1);
+    console.log("PASS multiple workbook selection, removal, drag-and-drop, mapping review, invalid ID recovery and staged save");
+
+    const reportingSeries = evidence.getByRole("combobox", { name: "Reporting series", exact: true });
+    assert.equal(await reportingSeries.inputValue(), "Consolidated:INR");
+    assert.match(await evidence.locator(".case-score").innerText(), /-2[.]342/);
+    await select("Reporting series", "Standalone:INR");
+    await visible(evidence.getByRole("heading", { name: "Eight Beneish components" }));
+    assert.equal(await reportingSeries.inputValue(), "Standalone:INR");
+    await button("3Y").click();
+    await visible(evidence.getByText(/3 reported years/));
+    await button("Custom").click();
+    await select("From fiscal year", "2024");
+    await select("Through fiscal year", "2025");
+    await visible(evidence.getByText(/2 reported years/));
+    await select("Review fiscal year", "2024");
+    await evidence.getByText("DSRI inputs and source mapping", { exact: true }).click();
+    await visible(evidence.getByText(/tcs-balance-sheet[.]xlsx/, { exact: false }).first());
+    await button("Mapping diagnostics").click();
+    await visible(heading("Financial data completeness"));
+    await page.getByLabel("Missing fields only").check();
+    await visible(evidence.getByText("Retained earnings", { exact: true }));
+    await button("Benford & KS").click();
+    await visible(heading("Automatic statement sample"));
+    await visible(evidence.getByText(/population is descriptive only/));
+    await page.getByLabel("Include selected year range").check();
+    await visible(evidence.getByText(/Standalone · INR · 2024, 2025/));
+    await button("All").click();
+    console.log("PASS reporting series, presets and custom range, Beneish evidence, completeness and descriptive statement digits");
+
+    await button("Altman distress").click();
+    await button("Edit model inputs").click();
+    await field("Confirmed issuer type").selectOption("nonfinancial_nonmanufacturing");
+    await field("Altman model").selectOption("nonmanufacturing");
+    await field("Period to edit").selectOption({ label: "FY 2026 · Standalone · INR" });
+    await field("Net operating revenue").fill("999999");
+    await dialog.getByRole("checkbox", { name: /Apply conflicting amounts/ }).check();
+    await button("Save and analyze").click();
+    await dialog.waitFor({ state: "hidden" });
+    await visible(evidence.getByRole("heading", { name: "Validation TCS" }));
+    await button("Altman distress").click();
+    await visible(evidence.getByText(/Altman Z″ · nonfinancial non-manufacturing/));
+    await visible(evidence.getByText(/Missing: Retained earnings/));
+    await button("Revision history").click();
+    await select("Audit reporting series", "Standalone:INR");
+    await select("Audit fiscal year", "2026");
+    await visible(evidence.getByText(/Revision #/));
+    await evidence.getByText(/Revision #/).click();
+    await visible(evidence.getByRole("columnheader", { name: "Percentage change" }));
+    await visible(evidence.getByText("Modified", { exact: true }));
+    assert.match((await download(evidence.getByRole("link", { name: "Download page CSV" }), ".csv")).toString(), /999999/);
+    await download(evidence.getByRole("link", { name: "Range CSV" }), ".csv");
+    await download(evidence.getByRole("link", { name: "Range Excel" }), ".xlsx");
+    console.log("PASS Altman configuration/insufficient inputs, accepted revision, audit provenance and three downloads");
+
+    await button("AI Financial Analyst").click();
+    await visible(evidence.getByText("Offline mock ready."));
+    await visible(evidence.getByText(/Estimated input .* Completion allowance/));
+    assert.equal(briefCount, 0);
+    await button("Generate AI Analysis").click();
+    await visible(evidence.getByRole("heading", { name: "Executive summary" }));
+    await visible(evidence.getByText(/application verifies their numerical claims/));
+    await visible(evidence.getByText(/Document-level evidence has yet to be investigated/));
+    await evidence.getByText(/Inspect evidence.*BENEISH/).first().click();
+    await visible(evidence.getByText(/FY\d+\.BENEISH · FAL Beneish M-Score/).first());
+    assert.equal(briefCount, 1);
+    console.log("PASS offline AI panel, explicit generation, scoped evidence and citations");
+
+    expectsBriefFailure = true;
+    await page.route("**/ai-brief", route => route.fulfill({
+      status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
+      json: { code: "invalid_brief", detail: "The brief failed citation validation.", diagnostic: {
+        kind: "invalid_citation", finish_reason: "stop", citation: { section: "key_concerns", finding_number: 1,
+          rule: "missing_concern_anchor", invalid_ids: ["FY2026.CFO_LTB"], expected_ids: ["FY2025.CFO"],
+          cited_categories: { "FY2026.CFO_LTB": "unavailable" }, required_support: "Cite a qualifying concern." },
+      } },
+    }), { times: 1 });
+    await button("Generate AI Analysis").click();
+    await evidence.getByText("Citation validation details", { exact: true }).click();
+    await visible(evidence.getByText(/key concerns .* missing concern anchor/));
+    await visible(evidence.getByText(/FY2026\.CFO_LTB .* unavailable/));
+    await visible(evidence.getByText("FY2025.CFO", { exact: true }));
+    assert.equal(briefCount, 2);
+    console.log("PASS citation failure details and no automatic resubmission");
+
+    await page.route("**/ai-brief", route => route.fulfill({
+      status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
+      json: { code: "invalid_brief", detail: "The brief failed financial claim validation.", diagnostic: {
+        kind: "semantic_mismatch", finish_reason: "stop", semantic: { section: "historical_trends", finding_number: 1,
+          rule: "trend_mismatch", evidence_ids: ["FY2025.CFO", "FY2026.CFO"],
+          required_support: "The deterministic direction is down." },
+      } },
+    }), { times: 1 });
+    await button("Generate AI Analysis").click();
+    await evidence.getByText("Financial claim validation details", { exact: true }).click();
+    await visible(evidence.getByText(/historical trends .* trend mismatch/));
+    await visible(evidence.getByText("The deterministic direction is down.", { exact: true }));
+    assert.equal(briefCount, 3);
+    console.log("PASS financial claim diagnostics and no automatic resubmission");
+
+    await page.route("**/ai-brief", route => route.fulfill({
+      status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
+      json: { code: "provider_generation_failed", detail: "Groq reported a structured-output generation failure.", diagnostic: {
+        kind: "provider_generation_failed", upstream_status: 400, provider_error: { code: "json_validate_failed",
+          error_type: "invalid_request_error", parameter: "response_format", message: "Groq reported a structured-output generation failure." },
+      } },
+    }), { times: 1 });
+    await button("Generate AI Analysis").click();
+    await evidence.getByText("Provider rejection details", { exact: true }).click();
+    await visible(evidence.getByText("json_validate_failed", { exact: true }));
+    await visible(evidence.getByText("response_format", { exact: true }));
+    await visible(evidence.getByText(/Groq HTTP status .* 400/));
+    expectsBriefFailure = false;
+    assert.equal(briefCount, 4);
+    console.log("PASS sanitized provider rejection details and no automatic resubmission");
+
+    const sampleCase = await context.request.post(api + "/api/cases", { data: {
+      company: "Synthetic Browser Ledger", symbol: "BROWSER-LEDGER", universe: "Listed",
+      company_type: "nonfinancial_nonmanufacturing", altman_variant: "nonmanufacturing",
+      statements: [2025, 2026].map(fiscal_year => ({ fiscal_year, basis: "Standalone", currency: "INR", end_month: 3,
+        source: "Synthetic browser validation", amounts: { revenue: 1000, profit: 30, operating_cash_flow: 40,
+          long_term_debt: 0, short_term_debt: 0, retained_earnings: 100, current_assets: 400,
+          current_liabilities: 100, total_assets: 1000, reported_ebit: 80, total_liabilities: 250, equity: 750 } }))
+    } });
+    assert.equal(sampleCase.status(), 201);
+    await page.reload();
+    await button("My cases").click();
+    await visible(inspect("Validation TCS"));
+    await visible(inspect("Synthetic Browser Ledger"));
+    await inspect("Synthetic Browser Ledger").click();
+    await visible(heading("Financial interpretation"));
+    await visible(evidence.getByText(/potentially favourable/i).first());
+    await visible(evidence.getByText(/Undefined — zero denominator/i).first());
+    await button("Altman distress").click();
+    await visible(evidence.getByText("Above distress cutoff", { exact: true }));
+    await button("Benford & KS").click();
+    await select("Digit population", "year");
+    for (const year of [2025, 2026]) {
+      await select("Review fiscal year", String(year));
+      await button("Add sample").click();
+      await field("Population name").fill("Synthetic ledger " + year);
+      await field("Source reference").fill("Generated independent fixture");
+      await dialog.getByText("Multi-year pooling metadata", { exact: true }).click();
+      await field("Comparable population identifier").fill("validation-ledger");
+      await field("Original amount unit").selectOption("units");
+      await dialog.getByRole("checkbox", { name: /These annual records do not overlap/ }).check();
+      await dialog.getByRole("checkbox", { name: /I reviewed this population/ }).check();
+      await field("Paste one amount per line").fill(Array.from({ length: 60 }, (_, i) =>
+        String((1.1 + (i * (year === 2025 ? 371 : 461) % 733) / 100) * 10 ** (i % 5))).join("\n"));
+      await button("Run digit analysis").click();
+      await dialog.waitFor({ state: "hidden" });
+      await visible(evidence.getByText("Synthetic ledger " + year, { exact: true }));
+    }
+    await select("Digit population", "pool");
+    await visible(evidence.getByText("validation-ledger · 2 fiscal years", { exact: true }));
+    await evidence.getByText("Digit counts and test settings", { exact: true }).click();
+    await visible(evidence.getByText(/Simulations 30,000/));
+    await visible(evidence.getByText(/Coursework comparison/));
+    console.log("PASS persistence after reload, zero borrowing context, complete synthetic Altman, annual/pooled inferential digits");
+
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => window.scrollTo(0, window.scrollY));
+      await page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth + 1, null, { timeout: 5000 })
+        .catch(async error => {
+          const layout = await page.evaluate(() => ({
+            viewport: window.innerWidth, document: document.documentElement.scrollWidth, scrollX,
+            tableLabelParent: document.querySelector(".screen-table .sr-only")?.offsetParent?.className,
+            sized: Array.from(document.querySelectorAll("html, body, .shell, .shell-main, main, .case-evidence, .panel, .table-scroll"))
+              .filter(element => element.scrollWidth > element.clientWidth + 1)
+              .slice(0, 20).map(element => [element.tagName, element.className, element.clientWidth, element.scrollWidth,
+                getComputedStyle(element).overflowX]),
+            overflow: Array.from(document.querySelectorAll("body *")).filter(element => {
+              const box = element.getBoundingClientRect();
+              if (box.right <= innerWidth + 1 || !box.width) return false;
+              for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+                if (["auto", "scroll", "hidden", "clip"].includes(getComputedStyle(parent).overflowX)) return false;
+              }
+              return true;
+            }).slice(0, 15).map(element => [element.tagName, element.getAttribute("class"), element.getBoundingClientRect().right])
+          }));
+          console.error("Layout overflow", layout);
+          throw error;
+        });
+      await visible(evidence.getByRole("heading", { name: "Benford first-digit analysis" }));
+      await button("Revision history").focus();
+      await page.keyboard.press("Enter");
+      await visible(evidence.getByText("No archived versions for this selection."));
+      await button("Benford & KS").click();
+    }
+    const unexpected = pendingErrors.filter(([text, url]) =>
+      !(url.includes("/workbooks/confirm") && /400/.test(text)) &&
+      !(url.endsWith("/ai-brief") && /502/.test(text)));
+    assert.deepEqual([...failures, ...unexpected.map(([error, url]) => error + " " + url)], []);
+    console.log("PASS desktop and 390px mobile layout, keyboard interaction, no unexpected console or network errors");
+    console.log("Chrome version " + browser.version());
+  } catch (error) {
+    console.error("Browser workflow failed at", new URL(page.url()).pathname, "network:", failures);
+    console.error("Visible messages:", await page.getByRole("alert").allTextContents());
+    throw error;
+  } finally {
+    await context.close();
+  }
+}

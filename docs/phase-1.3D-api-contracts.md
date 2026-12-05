@@ -1,0 +1,34 @@
+# Phase 1.3D generated API contracts
+
+## What changed
+
+The dashboard previously declared API response interfaces in `app/api.ts` and workbook preview shapes in `app/workbook.tsx`. These declarations did not describe every field returned by analysis and could fall out of step with the API. FastAPI now publishes explicit contracts for all implemented JSON responses and download media types. `backend/models.py` defines financial inputs and handles runtime validation. `backend/contracts.py` defines shapes at the response boundary. `backend/main.py` associates those shapes with routes and error responses.
+
+The schemas cover statements, analysis periods, Beneish and Altman components, Benford and coursework results, contextual interpretations, numerical reason codes, source-cell evidence, workbook mapping and staged confirmation, audit pages and errors. Standard statement and digit inputs accept monetary strings as well as JSON numbers and nulls. A blank or missing financial input stays unavailable. Required nullable response values are represented separately from fields omitted on a particular metric, such as coefficients on some ratios.
+
+## Generation and drift checks
+
+Run these commands from the repository root after installing the Python and npm dependencies.
+
+```cmd
+npm run api:export
+npm run api:generate
+npm run api:check
+npm run typecheck
+```
+
+| Output or component | Purpose |
+| --- | --- |
+| `scripts/export_openapi.py` | Calls the live FastAPI application object's `openapi()` method and writes sorted, UTF-8 OpenAPI JSON. It does not run startup or open a database. |
+| `docs/openapi.json` | Checked-in API schema snapshot. Also available from the running API at `/openapi.json`. |
+| `scripts/api-contracts.mjs` | Exports the schema in memory and invokes pinned `openapi-typescript` 7.13.0. It uses the local `.venv` when available, otherwise Python on PATH. Set `FINFORENSICS_PYTHON` to override the interpreter. |
+| `app/api.generated.ts` | Checked-in generated `paths`, `operations` and `components` types. `app/api.ts` provides aliases used by the UI. |
+| `npm run api:check` | Regenerates both artifacts in memory and fails if either checked-in file differs. It accepts platform line-ending differences and leaves the files alone. |
+
+Use `api:export` when inspecting just the schema and `api:generate` when updating both artifacts. Never hand-edit generated files. The frontend CI job installs the pinned Python dependencies and uses the npm lockfile, then runs `api:check`, TypeScript validation and the build. The checked-in artifacts also let a frontend-only checkout type-check without a running API or installed Python.
+
+## Runtime boundaries
+
+Pydantic validates domain inputs and FastAPI validates JSON responses returned as ordinary objects. Existing cached routes still send pre-serialized JSON to preserve their fast path, while tests validate their actual response bodies through the documented models. The staged confirmation route still streams a size-limited JSON body before Pydantic validation. Its complete request schema is derived from `StagedConfirmation` and embedded in OpenAPI without changing that limit. The legacy multipart `mapping` fields carry JSON text and are interpreted by the existing validators.
+
+Generated TypeScript types constrain compile-time declarations and checked payloads. They do not parse or validate an arbitrary HTTP response at runtime. The fetch helper still handles network errors and both string and structured validation details defensively. Financial calculations, cached lookup behavior and response null semantics remain in the backend.

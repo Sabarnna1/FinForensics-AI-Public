@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { relative, resolve, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+import { browserWorkflows } from "./browser_workflows.mjs";
+
+async function port() {
+  const listener = createServer();
+  await new Promise((done, fail) => listener.once("error", fail).listen(0, "127.0.0.1", done));
+  const value = listener.address().port;
+  await new Promise(resolve => listener.close(resolve));
+  return value;
+}
+
+const project = resolve(".");
+const dataDir = resolve("data");
+mkdirSync(dataDir, { recursive: true });
+const temp = mkdtempSync(resolve(dataDir, ".phase14-"));
+const processes = [];
+let browser;
+
+function launch(name, executable, args, env) {
+  const process = spawn(executable, args, { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  processes.push(process);
+  process.stderr.on("data", data => globalThis.process.stderr.write(name + ": " + data));
+  process.stdout.resume();
+  return process;
+}
+
+async function ready(url, child) {
+  for (let attempt = 0; attempt < 160; attempt++) {
+    if (child.exitCode !== null) throw new Error("Local test server exited before readiness.");
+    try {
+      if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return;
+    } catch {}
+    await delay(250);
+  }
+  throw new Error("Local test server did not become ready.");
+}
+
+try {
+  const apiPort = await port(), appPort = await port();
+  const api = "http://127.0.0.1:" + apiPort, ui = "http://127.0.0.1:" + appPort;
+  const python = process.env.FINFORENSICS_PYTHON || (process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
+  const tsconfig = resolve(temp, "tsconfig.json");
+  writeFileSync(tsconfig, JSON.stringify({ extends: "../../tsconfig.json", compilerOptions: { incremental: false } }));
+  const env = { ...process.env, FINFORENSICS_DB: resolve(temp, "browser.sqlite3"),
+    LLM_ENABLED: "true", LLM_PROVIDER: "mock", GROQ_API_KEY: "",
+    FINFORENSICS_STAGING_TTL_SECONDS: "600", FINFORENSICS_CORS_ORIGINS: ui,
+    FINFORENSICS_E2E_DIST: relative(project, resolve(temp, ".next")).split(sep).join("/"),
+    FINFORENSICS_E2E_TSCONFIG: relative(project, tsconfig).split(sep).join("/"),
+    NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_BASE_PATH: "", FINFORENSICS_STATIC: "0", NEXT_TELEMETRY_DISABLED: "1" };
+  const backend = launch("API", python, ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
+    "--port", String(apiPort), "--no-access-log"], env);
+  await ready(api + "/api/health", backend);
+  const build = launch("Next build", process.execPath, ["node_modules/next/dist/bin/next", "build"], env);
+  assert.equal((await once(build, "exit"))[0], 0, "Isolated production build failed");
+  const frontend = launch("Next", process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1",
+    "--port", String(appPort)], env);
+  await ready(ui, frontend);
+  assert.deepEqual(await (await fetch(api + "/openapi.json")).json(), JSON.parse(readFileSync("docs/openapi.json", "utf8")));
+  const config = process.env.FINFORENSICS_BROWSER_CHANNEL;
+  browser = await chromium.launch(config === "chromium" ? { headless: true } : { headless: true, channel: config || "chrome" });
+  await browserWorkflows(browser, { api, ui, temp });
+} finally {
+  if (browser) await browser.close();
+  for (const child of processes.reverse()) {
+    if (child.exitCode === null && child.pid) {
+      const exited = new Promise(resolve => child.once("exit", resolve));
+      child.kill("SIGTERM");
+      const stopped = await Promise.race([exited.then(() => true), delay(5000, false)]);
+      assert.ok(stopped, "An isolated test server failed to stop.");
+    }
+  }
+  assert.ok(temp.startsWith(dataDir + sep + ".phase14-") && dataDir.startsWith(project + sep));
+  if (existsSync(temp)) rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+}
