@@ -1,82 +1,125 @@
-﻿# FinForensics AI
+# FinForensics AI
 
-**Read Between the Balance Sheets.**
+### Read Between the Balance Sheets.
 
-FinForensics AI is a local forensic research workspace for Indian listed companies and IPO candidates. It maps financial workbooks to comparable annual statements, calculates deterministic forensic screens, and traces results to the underlying inputs. Phase 1.4 validated the quantitative workflows. Phase 2.0.1B adds opt-in AI interpretation with citation and financial claim checks. [Release validation](docs/phase-1.4-validation.md) · [AI interpretation](docs/phase-2.0-llm.md)
+A research-driven financial forensic intelligence workspace for Indian listed companies and IPO candidates. FinForensics AI combines deterministic financial analysis with evidence-constrained AI interpretation to identify reporting concerns, explain their context and guide further investigation.
 
-## Run on Windows CMD
+![Status](https://img.shields.io/badge/status-active%20development-blue) ![Python](https://img.shields.io/badge/Python-3.13-blue) ![Next.js](https://img.shields.io/badge/Next.js-frontend-black) ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)
 
-Use Python 3.13 and Node.js 22 or 24. Run these commands from the repository root. In a new checkout, install dependencies once.
+> **Project status:** Local quantitative analysis and opt-in AI interpretation are implemented. Document ingestion, RAG, hybrid investigation and academic validation are planned. No public deployment or validated fraud-prediction accuracy is claimed.
+
+## Why FinForensics AI?
+
+Financial ratios alone cannot establish misconduct. Annual reports and prospectuses contain accounting policies, audit observations, related-party disclosures and explanations that may contextualise financial abnormalities. This project aims to connect those sources while preserving numerical accuracy, provenance and uncertainty.
+
+## Current capabilities
+
+| Capability | Description |
+|---|---|
+| Financial ingestion | Moneycontrol Excel, generic Excel and CSV with reviewable field mappings |
+| Quantitative screens | Beneish M-Score, Altman Z-score variants, earnings quality and historical signals |
+| Statistical analysis | Benford digit frequencies and KS analysis; inferential testing requires a suitable reviewed sample |
+| Historical analysis | Dynamic fiscal-year ranges, separate reporting series, missing-input diagnostics |
+| Auditability | Source-cell provenance, archived revisions and CSV/Excel exports |
+| AI Financial Analyst | Opt-in Groq-powered interpretation with structured evidence citations and financial claim checks |
+| Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[User] --> F[Next.js dashboard]
+    F <-->|REST API| B[FastAPI backend]
+    B --> I[Workbook ingestion and mapping]
+    I --> D[(SQLite)]
+    D --> Q[Deterministic financial engine]
+    Q --> E[Scoped evidence ledger]
+    E --> L[Groq LLM - opt-in]
+    L --> V[Structured output and claim validation]
+    V --> F
+    Q --> F
+    P[Annual reports and DRHP / RHP - planned] -.-> R[Document ingestion and hybrid retrieval - planned]
+    K[Verified research knowledge - planned] -.-> R
+    R -.-> E
+```
+
+Python owns financial calculations. The LLM interprets evidence rather than acting as the source of numerical truth. Planned document retrieval will supply relevant company disclosures and verified research context without retraining the underlying language model.
+
+## Research programme
+
+Eight research workstreams guide the next development stages:
+
+| Workstream | Intended contribution |
+|---|---|
+| 01 — Quantitative models | Verified formulas, assumptions and model applicability |
+| 02 — Earnings quality | Financial warning signals and alternative explanations |
+| 03 — Qualitative forensics | Documentary investigation rules and evidence requirements |
+| 04 — Governance and related parties | Auditor, promoter and related-party analysis |
+| 05 — Indian accounting standards | Accounting and regulatory applicability |
+| 06 — Regulatory case studies | Point-in-time historical evaluation datasets |
+| 07 — AI and RAG | Document processing, retrieval, architecture and deployment |
+| 08 — Hybrid model validation | Comparative evaluation of quantitative, documentary and hybrid approaches |
+
+Research findings must be verified and consolidated before implementation. Historical outcome labels will be isolated from investigation inputs to reduce look-ahead bias; pretrained model knowledge remains a separate evaluation limitation.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js, React, TypeScript, Tailwind CSS, Recharts |
+| Backend | Python, FastAPI, Uvicorn |
+| Financial processing | pandas, NumPy, SciPy, openpyxl, xlrd |
+| Persistence | SQLite |
+| AI inference | Groq, server-side adapter; offline mock for isolated testing |
+| Validation | Pydantic, pytest, generated OpenAPI/TypeScript contracts |
+| Version control | Git, GitHub Actions |
+
+## Getting started (Windows CMD)
+
+Prerequisites: Python 3.13, Node.js 22 or 24, Git.
 
 ```cmd
+git clone https://github.com/Sabarnna1/FinForensics-AI.git
+cd FinForensics-AI
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 npm ci
 ```
 
-Start the API in the first CMD window.
+Start the backend in one CMD window:
 
 ```cmd
 .venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Start Next.js in the second CMD window.
+Start the frontend in another CMD window, from the repository root:
 
 ```cmd
 npm run dev -- --hostname 127.0.0.1 --port 3000
 ```
 
-To restart, press Ctrl+C in each running CMD window and run its command again. Existing cases load from the same database. Defaults work without an environment file. Copy `.env.example` to `.env` if the database path, API URL, or CORS origins need to change.
-
-| Service | Address |
-| --- | --- |
+| Service | Local URL |
+|---|---|
 | Dashboard | http://127.0.0.1:3000 |
 | API documentation | http://127.0.0.1:8000/docs |
-| API health | http://127.0.0.1:8000/api/health |
+| Health check | http://127.0.0.1:8000/api/health |
 
-## Import and analyze
+The repository is currently private; cloning requires authorised access. Default financial workflows work without an API key. AI interpretation is disabled by default. Copy `.env.example` to `.env` and follow the [AI setup guide](docs/phase-2.0-llm.md) to enable it. Never commit credentials.
 
-1. Open **Add financials → Original workbooks**. Use **Choose Excel Files** or drop unmodified XLSX or XLS files for one issuer. Profit and loss, balance sheet, and cash flow can be selected together. You can add or remove individual files before saving. Changing the file list refreshes the suggested mappings and requires confirming the selection again.
-2. Review the suggested mappings. Each field offers the original sheet row or column label as an option. Select one period when a worksheet presents original and restated columns for the same year. Unmapped figures stay missing. Save within 15 minutes by default. If the preview expires or the API restarts, use **Preview selected files again** and review the new mapping.
-3. Open the saved company. Pick the reporting series, the historical range, and the review year. A preset is enabled when all years in its trailing window are present. **All** and **Custom** can span gaps. A visible FY can retain its preceding-year comparison when the comparison year is outside the selected display range.
-4. Use **Year-wise review** for flags, **Mapping diagnostics** for available, missing and derived inputs, and **Historical signals** for trends. Expand any Beneish component to inspect its required inputs by year. Unavailable observations appear as chart gaps. The **Financial interpretation** panel explains reported zeros and negative book equity separately from calculation status and scoring. Sector is optional and helps interpret the context.
-5. **Benford & KS** previews automatic Moneycontrol statement samples after import. Choose a statement family and one year or the selected range. Those samples show descriptive frequencies and KS distance. For inference, submit a separate, independently reviewed transaction sample and confirm suitability. Use consistent population identifiers and units for eligible annual pooling.
-6. For Altman, use **Add or edit fiscal years** to confirm issuer type and model. Supply separately identified retained earnings. Public manufacturing variants also need dated market equity in the same currency as the case, entered in crore. The dashboard lists missing inputs.
-7. Download the selected range in CSV or Excel, export the complete case, or append fiscal years. Re-import the original Moneycontrol workbooks under the same universe and symbol to recover mappings or statement digit observations from cases saved before Phase 1.2.
-8. On a saved company, open **Revision history** to compare an archived statement with its current saved figures, provenance and warnings. Filter by year and reporting series. Download the visible audit page as CSV. An archived update does not confirm an issuer restatement.
+## Analysis workflow
 
-### Supported inputs
+1. Open **Add financials → Original workbooks** and upload one issuer's financial workbooks.
+2. Review mappings, units, fiscal periods and reporting basis. Confirm the import within the staging window (15 minutes by default).
+3. Select the reporting series, historical range and review year.
+4. Inspect financial signals, mapping diagnostics and source provenance. Missing values remain unavailable rather than being silently treated as zero.
+5. For Altman, confirm issuer type and model, and provide separately identified retained earnings and market equity where required.
+6. Review Benford descriptive results. Supply an independently reviewed suitable transaction sample for inferential testing.
+7. Optionally generate an AI brief after reviewing the evidence-sharing consent.
+8. Export results and inspect revision history as needed.
 
-| Input | Behavior |
-| --- | --- |
-| Moneycontrol Excel | Uses a dedicated profile for Balance Sheet, Profit & Loss and Cash Flow originals. Keep the normal **Original workbooks** upload flow. The profile uses populated annual amount rows, keeps separate reporting series and excludes Growth % sheets. The 15 local originals, including duplicate downloads, omit currency and units. The app suggests INR crore and asks for confirmation. |
-| Screener-style Excel | Detects annual `Report Date` blocks and exact labels such as `Sales`, `Net Profit`, and cash from operating activity. Tested with a generated Screener-style workbook. A native Screener download was absent from the supplied sample folder. |
-| Generic Excel | Supports annual periods arranged by rows or columns and multiple recognizable statement blocks. The automatic scan uses known labels. Use **Excel manual mapping** for other layouts, custom labels, or older standard templates. |
-| Standard financial templates and CSV | Use one row per fiscal year, reporting basis and currency. Legacy headers still work. Optional `currency`, `unit`, `end_month`, and `restated` columns make assumptions explicit. Append rows for any supported fiscal year. Use `?blank=true` on either financial template endpoint for headers only. |
-| Excel reader formats | Uses openpyxl for XLSX and xlrd for binary XLS. The provided source workbooks and automated fixture workbooks were XLSX. Excel cells use cached values, and missing caches remain unavailable. |
+Workbook limits: 5 MB per file, 12 workbooks per batch, 25 MB combined. Original Moneycontrol XLSX workflows have been tested; native Screener downloads and binary XLS source files have not been independently validated against supplied originals. Currency conversion is not performed.
 
-Accepted units are base units, thousands, lakhs, millions, crores and billions. Known units normalize to crores of their own currency. The app makes no exchange-rate conversions. Annual identifiers can use ending years, fiscal year ranges, month-year labels or dates. When the source cannot establish that a period is annual, verify it before saving. Files are limited to 5 MB each, up to 12 workbooks per batch and 25 MB combined. These are file-processing limits. Analysis covers the full available history within the fiscal year schema of 1900–2199.
-
-An import adds data by universe, symbol, fiscal year, basis and currency. Matching nonconflicting fields can be combined. A conflicting value or a changed year end requires explicit revision approval. SQLite archives the previous period version.
-
-## Upgrade saved data to Phase 1.3A
-
-Stop any Phase 1.2 API process before opening its database with Phase 1.3A. Install the updated Python requirements. FastAPI initializes a new database or migrates the old database on startup. A legacy migration creates a verified sibling `*.pre-v1-*.sqlite3` backup before changing tables. The following command runs the same migration explicitly and reports its integrity and row counts.
-
-```cmd
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m backend.database migrate data\finforensics.sqlite3
-```
-
-Use the actual database path if `FINFORENSICS_DB` points elsewhere. [SQLite schema, backup and recovery guide](docs/phase-1.3A-database.md)
-
-Phase 1.3B needs no database migration. The API starts with empty caches after restart and continues loading the same saved cases. [Cache design and benchmark](docs/phase-1.3B-caching.md)
-
-Phase 1.3C also uses schema version 1. Start one API worker for workbook review. By default it retains up to eight pending batches and 64 MiB of parsed data for up to 900 seconds. The `FINFORENSICS_STAGING_*` settings in `.env.example` override those limits. [Staging API, limits and benchmark](docs/phase-1.3C-staging.md)
-
-Phases 1.3D and 1.3E use the same schema and existing backups. Rerun Python dependency installation and `npm ci` on upgrade to install the pinned contract tooling. [Audit API and Phase 1.3 benchmarks](docs/phase-1.3E-audit-performance.md)
-
-## Verify
+## Testing and reproducibility
 
 ```cmd
 .venv\Scripts\python.exe -m pytest -q
@@ -86,18 +129,45 @@ npm run build
 npm run test:e2e
 ```
 
-Backend tests cover arbitrary history lengths, gaps, reporting boundaries, workbook mapping, units, Benford suitability, revisions, legacy persistence, and exports. Coursework and supplied-workbook tests run when the local reference files are available. The workbook import and historical controls make no live financial-data or LLM calls.
+The initial repository audit reported 157 passing Python tests, dependency and contract checks, a successful production build, and isolated desktop/mobile browser tests. These are historical development results, not a guarantee of future runs or financial detection accuracy. Some tests require private coursework or original financial workbooks excluded from Git; the browser suite requires Chrome and original TCS workbooks under `references/sample_imports`.
 
-The browser suite requires installed Chrome and the original TCS workbooks under `references/sample_imports`. It launches headless and starts disposable loopback servers and a temporary database. The API is intended for localhost and checks browser write origins and local Host names. `FINFORENSICS_CORS_ORIGINS` must include any alternate frontend origin.
+After changing API schemas, run `npm run api:generate`. For existing databases, consult the migration guide before upgrading.
 
-See the [Phase 1.2 validation report](docs/phase-1.2-validation.md) for results and instructions to reproduce the private cell-by-cell comparison.
+## Roadmap
 
-After changing API schemas, run `npm run api:generate` to refresh `docs/openapi.json` and `app/api.generated.ts`. Use `npm run api:export` to export just the OpenAPI schema. Generation works from the repository root without a running API or database. [Contract generation and CI](docs/phase-1.3D-api-contracts.md)
+- [x] Financial workbook ingestion and deterministic forensic screens
+- [x] Historical analysis, provenance, revisions and exports
+- [x] Database and performance optimisation
+- [x] Opt-in AI interpretation and structured claim validation
+- [ ] Complete live AI validation and persistent investigation history
+- [ ] Verify and consolidate research methodologies
+- [ ] Annual report and prospectus ingestion
+- [ ] Document embeddings, hybrid retrieval and evidence citations
+- [ ] Research-backed hybrid forensic investigations
+- [ ] Point-in-time historical evaluation and comparative benchmarks
+- [ ] Secure public beta with authentication, isolation and resource limits
 
-## Project and release
+## Documentation
 
-Phase 2.0 adds opt-in AI interpretation through a server-side Groq adapter and an offline mock. The feature is disabled by default. Choose **AI Financial Analyst** on a case to inspect availability and generate a scoped brief after reviewing what would be sent. [Settings, privacy and setup](docs/phase-2.0-llm.md)
+- [Architecture](docs/architecture.md)
+- [Financial methodology](docs/financial-methodology.md)
+- [Research context](docs/RESEARCH_CONTEXT.md)
+- [Database migration and recovery](docs/phase-1.3A-database.md)
+- [Caching and performance](docs/phase-1.3B-caching.md)
+- [Workbook staging](docs/phase-1.3C-staging.md)
+- [API contracts and CI](docs/phase-1.3D-api-contracts.md)
+- [Audit and performance](docs/phase-1.3E-audit-performance.md)
+- [Real-company release validation](docs/phase-1.4-validation.md)
+- [AI configuration and privacy](docs/phase-2.0-llm.md)
 
-The architecture and methodology documentation detail ingestion, persistence, exports, exact FAL formulas and validation. Annual report and prospectus investigation, document extraction, embeddings and retrieval-augmented generation (RAG) are roadmap items. [Architecture](docs/architecture.md) · [Financial methodology](docs/financial-methodology.md) · [Research context](docs/RESEARCH_CONTEXT.md)
+## Responsible use and privacy
 
-The Git snapshot includes source, generated API contracts, dependency manifests, tests and the `.env.example` template. Credentials, local data, uploads, source workbooks and private research are excluded. The app is designed for localhost. The repository also includes an optional manual GitHub Pages workflow for a separately deployed HTTPS API. Repository privacy and Pages visibility are separate settings.
+FinForensics AI is a research and decision-support tool, not an audit opinion, fraud determination, investment recommendation or substitute for professional judgement. Warning signals indicate areas for further investigation; they do not establish intent or misconduct. Model applicability, missing evidence and legitimate alternative explanations matter.
+
+The current application is intended for localhost. AI calls are opt-in and send scoped financial evidence to the configured provider. Raw workbooks, credentials, local databases and private research materials are excluded from the repository. Public hosting requires additional security, storage and privacy controls. Do not expose the current local API directly to the internet.
+
+## Project author
+
+**Sabarnna Sen** — data engineering and finance research.
+
+The project is under active development. Public licensing and contribution terms will be decided before an open-source release.
