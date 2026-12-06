@@ -77,7 +77,9 @@ def test_mode_configuration_never_silently_substitutes_a_mode(monkeypatch):
 
 def test_provider_failure_remains_visible_and_local_fallback_does_not_call_provider(tmp_path):
     calls = []
-    settings = Settings(enabled=True, api_key="synthetic-test-key", response_mode="strict_schema")
+    # Let the synthetic request reach MockTransport even without the optional tokenizer cache.
+    settings = Settings(enabled=True, api_key="synthetic-test-key", response_mode="strict_schema",
+                        groq_request_tokens=20_000, groq_tokens_per_minute=20_000)
 
     def respond(request):
         calls.append(json.loads(request.content)["response_format"]["type"])
@@ -149,7 +151,8 @@ def test_probe_dry_run_and_quota_stop_do_not_send_extra_requests():
 
 
 def test_probe_uses_json_object_only_when_the_compact_strict_probe_fails():
-    settings = Settings(api_key="synthetic-test-key", output_tokens=768, retries=0)
+    # Exercise the four-response sequence independently of the conservative no-cache token estimate.
+    settings = Settings(api_key="synthetic-test-key", output_tokens=768, retries=0, groq_tokens_per_minute=20_000)
     attempted = []
 
     def handle(request):

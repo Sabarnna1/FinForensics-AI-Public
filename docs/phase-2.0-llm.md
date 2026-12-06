@@ -185,6 +185,12 @@ The checkpoint rerun passed **197 Python tests** with one Starlette TestClient d
 
 The project owner reported that the latest manual hosted Groq generation succeeded. The exact mode, scope and claim-by-claim review were not supplied for this checkpoint. Full hosted acceptance still requires recording the mode and tested scopes, verifying the displayed claims and their citations, and checking quota and failure behavior on representative cases, including the earlier Adani and Infosys scopes. The checkpoint is a stable source baseline. Phase 2.0.2 remains gated on that hosted acceptance.
 
+#### Phase 2.0.1B.3 clean-checkout CI fix
+
+The backend job for `0b6eec1` failed two tests in `tests/test_ai_candidates.py`. A clean checkout lacks the ignored GPT-OSS tokenizer cache, so planning used the conservative UTF-8 byte bound. The mocked provider-error request was blocked at 7,236 estimated combined tokens against a 7,000-token request cap. The mocked probe sequence would have reserved 8,793 tokens by its third request against an 8,000-token window. Both failures reproduced with an empty cache on Windows. The frontend job passed. [Failed backend job](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/47654606503/job/146098030423)
+
+The two tests now configure enough synthetic headroom to reach the intended mock responses. Existing assertions and production admission limits remain in place. With no tokenizer cache, all 21 targeted tests passed. The full local suite passed 197 tests. A tracked-files-only snapshot passed 188 tests with nine expected private-fixture skips. `npm run api:check` and `npm test` passed. All provider requests in these checks used mocked transport.
+
 ## Windows CMD configuration
 
 Create the ignored server environment file if absent. Revoke any credential previously pasted into a conversation and create its replacement in Groq's API Keys console. Put only the replacement in the local file using an editor so the key stays out of console history. [Groq setup guide](https://console.groq.com/docs/quickstart)
