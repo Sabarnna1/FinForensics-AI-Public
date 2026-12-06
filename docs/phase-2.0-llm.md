@@ -43,7 +43,7 @@ The dashboard requests generation only when the user presses **Generate AI Analy
 
 An upstream 429 returns `provider_rate_limit` and safe parsed quota metadata. A subsequent request that the app blocks returns `local_cooldown`. When Groq provides enough detail, the app distinguishes token and request limits by window. The Groq remaining-requests and reset-requests **headers refer to daily requests**, so an RPM limit requires explicit upstream evidence. On missing data the app describes an unknown upstream quota and enforces a fallback wait. The `Retry-After` countdown represents the enforced wait. Resets shown for token and request headers are relative to the captured provider response. The adapter does not retry HTTP 429, oversized requests, authentication failures, read timeouts or invalid outputs. Only connection failures can be retried with bounded backoff. Upstream bodies are omitted from API errors and logs. [Groq rate limit headers](https://console.groq.com/docs/rate-limits)
 
-Briefs, budget estimates and token usage are returned with `Cache-Control: no-store`. The app holds them in the panel for its current scope. The output allowance becomes the actual `max_completion_tokens` sent to Groq. GPT-OSS counts use a locally cached `o200k_harmony` tokenizer for text, plus structured-schema tokens and a framing allowance. Groq's internal framing is unknown, so the input total remains an estimate. With an unavailable tokenizer or another model, the app uses a conservative UTF-8 byte bound that can reject requests fitting the provider tokenizer. The explicit tokenizer preparation command downloads only the public vocabulary. [OpenAI reference tokenizer](https://github.com/openai/gpt-oss/blob/main/gpt_oss/tokenizer.py)
+Briefs, budget estimates and token usage are returned with `Cache-Control: no-store`. SQLite v2 keeps accepted report versions on the server. The output allowance becomes the actual `max_completion_tokens` sent to Groq. GPT-OSS counts use a locally cached `o200k_harmony` tokenizer for text, plus structured-schema tokens and a framing allowance. Groq's internal framing is unknown, so the input total remains an estimate. With an unavailable tokenizer or another model, the app uses a conservative UTF-8 byte bound that can reject requests fitting the provider tokenizer. The explicit tokenizer preparation command downloads only the public vocabulary. [OpenAI reference tokenizer](https://github.com/openai/gpt-oss/blob/main/gpt_oss/tokenizer.py)
 
 The provider reports prompt, completion and total usage when available. Reasoning tokens are shown when returned, including on a truncated response. Diagnostics distinguish `finish_reason=length`, invalid structure, rejected candidates, refusals, authentication or model permission errors, upstream size failures, connection failures and timeouts. The default wire mode sends a strict selection schema. Both modes use Pydantic and exact membership in the local, evidence-bound candidate registry.
 
@@ -146,7 +146,7 @@ The local GPT-OSS estimate adds 106 prompt tokens to both scopes. The 7,000-toke
 
 **Evidence Pack verification.** The focused response, compatibility and semantic suite passed 49 tests. The full `.venv\Scripts\python.exe -m pytest -q` run passed 182 tests, including 25 new cases, with one Starlette TestClient deprecation warning. `npm run api:generate`, `npm run api:check`, `npm test`, `npm run build` and `.venv\Scripts\python.exe -m pip check` passed. `npm run test:e2e` passed in headless Chrome using loopback services, a disposable database and the offline provider. The desktop test verified the new diagnostic, retained metadata and one request per attempt. The suite also covered workbook and revision flows and the 390px mobile layout. The saved-scope replay used a disposable copy and intercepted HTTPS transport. There was no live inference or deployed test. [Backend regressions](../tests/test_ai_response_validation.py) · [Browser workflow](../scripts/browser_workflows.mjs)
 
-**Manual acceptance.** Restart both local services with the commands below. Choose the saved Adani case, Consolidated INR and AI evidence from FY2025 through FY2026. Check the local budget estimate. When the quota window allows and you consent to sending that scope, generate once. A pass requires a rendered brief, exact inspectable citations and agreement with the deterministic values for any financial claims displayed. Record usage, quota and a sanitized result for the Evidence Pack. If rejected, retain the stage, rule, field path and finish reason for investigation. Hosted acceptance remains a gate for Phase 2.0.2.
+**Manual acceptance.** Restart both local services with the commands below. Choose the saved Adani case, Consolidated INR and AI evidence from FY2025 through FY2026. Check the local budget estimate. When the quota window allows and you consent to sending that scope, generate once. A pass requires a rendered brief, exact inspectable citations and agreement with the deterministic values for any financial claims displayed. Record usage, quota and a sanitized result for the Evidence Pack. If rejected, retain the stage, rule, field path and finish reason for investigation. Hosted release acceptance remains pending.
 
 ### Phase 2.0.1B.2 candidate selection and hosted diagnostics
 
@@ -183,13 +183,130 @@ The checkpoint diff from `9b2d6a5` includes compact candidate selection, strict 
 
 The checkpoint rerun passed **197 Python tests** with one Starlette TestClient deprecation warning. `npm run api:check`, `npm test`, `npm run build`, the Python dependency check and `npm run test:e2e` passed. The browser suite used a disposable database and the offline provider. It verified that rejected selections are withheld, diagnostics remain visible and the deterministic report requires a separate action. The database and original local reference fingerprints matched the starting snapshot.
 
-The project owner reported that the latest manual hosted Groq generation succeeded. The exact mode, scope and claim-by-claim review were not supplied for this checkpoint. Full hosted acceptance still requires recording the mode and tested scopes, verifying the displayed claims and their citations, and checking quota and failure behavior on representative cases, including the earlier Adani and Infosys scopes. The checkpoint is a stable source baseline. Phase 2.0.2 remains gated on that hosted acceptance.
+The project owner reported that the latest manual hosted Groq generation succeeded. The exact mode, scope and claim-by-claim review were not supplied for this checkpoint. Full hosted acceptance still requires recording the mode and tested scopes, verifying the displayed claims and their citations, and checking quota and failure behavior on representative cases, including the earlier Adani and Infosys scopes. The owner subsequently authorized offline Phase 2.0.2 implementation while keeping hosted acceptance as a release gate.
 
 #### Phase 2.0.1B.3 clean-checkout CI fix
 
 The backend job for `0b6eec1` failed two tests in `tests/test_ai_candidates.py`. A clean checkout lacks the ignored GPT-OSS tokenizer cache, so planning used the conservative UTF-8 byte bound. The mocked provider-error request was blocked at 7,236 estimated combined tokens against a 7,000-token request cap. The mocked probe sequence would have reserved 8,793 tokens by its third request against an 8,000-token window. Both failures reproduced with an empty cache on Windows. The frontend job passed. [Failed backend job](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/47654606503/job/146098030423)
 
 The two tests now configure enough synthetic headroom to reach the intended mock responses. Existing assertions and production admission limits remain in place. With no tokenizer cache, all 21 targeted tests passed. The full local suite passed 197 tests. A tracked-files-only snapshot passed 188 tests with nine expected private-fixture skips. `npm run api:check` and `npm test` passed. All provider requests in these checks used mocked transport.
+
+## Phase 2.0.2 — Saved financial reports
+
+Each report version belongs to a case, synthetic or saved case type, reporting series, requested FY interval and generation mode. `ai_reports` records the report ID, preceding version, financial and evidence fingerprints, methodology and contract versions, provider settings, creation time, analyst review status, validation status and the validated payload with its local citation provenance. Usage and duration are recorded when available. The provider's transient quota headers stay out of the record. Stored source filenames and cited locations are local financial data and carry the same privacy expectations as the database backup.
+
+`report_service.py` checks for an exact match before requiring configured credentials, hosted consent or quota for a new inference. The identity covers selected statements, comparable predecessor statements, relevant digit inputs, the financial evidence snapshot, the actual candidate projection, method and prompt versions, validation and payload versions, and generation mode and settings. Hosted identity includes a hash of the canonical provider request. Reuse compares the persisted identity metadata and uses the exact case, reporting series, FY range and mode. Keep the contract version constants updated when their acceptance rules change. An input or method change makes affected reports stale and preserves the earlier payload. Changing provider generation settings prevents reuse of the previous generation identity. Reopening history remains available with the provider disabled. Explicit regeneration checks evidence freshness after local validation and commits a new version in one write transaction.
+
+A SQLite lease serializes hosted generation across processes on the same file. The transaction that records a valid version also releases its lease. Cancellation during acquisition waits for the SQLite claim to finish and releases the request's lease if acquired. An interrupted worker's lease expires after five minutes. Existing provider timeouts and rate-limit accounting still apply, with quota tracking local to each API process. History and detail reads withhold incompatible or damaged payloads. Local deletion clears a version's payload, usage and generation settings, and retains a version record. The latest deletion for an identity blocks implicit reopening of that identity. The panel clears the displayed copy, and earlier versions remain separately available. Reports are retained until local deletion. Backups, SQLite journal files and copies already viewed or exported require their own retention controls.
+
+All routes below use the existing case scope and local browser controls.
+
+| Route | Behavior |
+|---|---|
+| `POST /api/cases/{key}/ai-brief` | Reuse an exact validated AI report or generate with existing consent and budget checks |
+| `POST /api/cases/{key}/ai-brief/reuse` | Check exact reuse availability without inference or consent, optionally with `?deterministic=true` |
+| `POST /api/cases/{key}/ai-brief/regenerate` | Explicitly generate the next AI version with consent for hosted inference |
+| `POST /api/cases/{key}/ai-brief/fallback` | Reuse or generate a deterministic version, with `?regenerate=true` for an explicit new version |
+| `GET /api/cases/{key}/ai-reports` | Cursor-based history for an exact case, series and FY range |
+| `GET /api/cases/{key}/ai-reports/{report_id}` | Open the historical payload and inspect its freshness and validation status |
+| `DELETE /api/cases/{key}/ai-reports/{report_id}` | Clear the specific version's stored content under the existing local write-origin controls |
+
+### Migration and recovery
+
+New databases start at schema v2. An existing v1 database continues serving financial data and transient reports until explicit migration. **Run the saved-database migration only after separate owner approval.** Stop Next.js and FastAPI with `Ctrl+C` in their launch windows. If CMD asks to terminate the batch job, enter `Y`. Confirm that both listener ports are free and that other tools have closed the SQLite file. Use the actual ports and database path if they differ from these defaults.
+
+```cmd
+cd /d E:\AI-Projects\FinForensics-AI
+netstat -ano | findstr /I LISTENING | findstr /C:":3000 " /C:":8000 "
+.venv\Scripts\python.exe -m scripts.migrate_ai_reports --database "data\finforensics.sqlite3"
+```
+
+Expect an empty port check and a successful migration message naming `data\finforensics.sqlite3.pre-v2-<UTC timestamp>.sqlite3`. The command takes the SQLite writer lock, copies a consistent backup including committed WAL data, verifies the backup, adds the tables and indexes transactionally, and checks foreign keys and integrity before commit. Running the command again verifies schema v2 without creating another backup. After restarting, `curl.exe -fsS http://127.0.0.1:8000/api/ai/status` should show `report_history` set to `true`.
+
+A failed migration rolls back its database transaction. To recover after a successful migration, stop both services and copy the verified pre-v2 backup to a new file with the SQLite backup command. Select that restored file in the backend CMD window before restarting. Use the exact backup path printed during migration and an unused restore filename. Keep the pre-v2 backup and the v2 file with any sidecars together in their existing locations for investigation and recovery.
+
+```cmd
+set "FINFORENSICS_BACKUP=data\REPLACE-WITH-EXACT-PRE-V2-BACKUP-NAME.sqlite3"
+.venv\Scripts\python.exe -m backend.database backup "%FINFORENSICS_BACKUP%" "data\phase202-restored-v1.sqlite3" && set "FINFORENSICS_DB=data\phase202-restored-v1.sqlite3"
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+The restored v1 file has the pre-upgrade financial data and transient AI workflow. `report_history` is `false`. Reports created after migration remain in the preserved v2 file.
+
+The approved local saved database has completed this migration. Its exact backup path and verification fingerprints are recorded in the ignored checkpoint receipt. Use these commands for a separate v1 file or for recovery when needed. [Migration evidence](#authorized-saved-database-migration)
+
+### Offline manual verification
+
+Use a fresh disposable filename in the backend CMD window. These commands seed two synthetic fiscal years with a traceable cash-flow cell in each year.
+
+```cmd
+cd /d E:\AI-Projects\FinForensics-AI
+set "FINFORENSICS_DB=data\phase202-review-%RANDOM%.sqlite3"
+set "PYTHON_DOTENV_DISABLED=1"
+set "LLM_ENABLED=true"
+set "LLM_PROVIDER=mock"
+.venv\Scripts\python.exe -c "import os; from pathlib import Path; from backend.models import CompanyCase; from backend.store import Repository; p=Path(os.environ['FINFORENSICS_DB']); assert not p.exists(), 'Choose a fresh disposable filename'; rows=[dict(fiscal_year=y,basis='Standalone',currency='INR',end_month=3,source='Synthetic acceptance fixture',amounts=dict(revenue=1000,profit=60,operating_cash_flow=cfo),provenance=dict(operating_cash_flow=dict(file='synthetic-review.xlsx',sheet='Cash Flow',cell=cell,label='Cash flow from operations',unit='crores',raw=cfo))) for y,cfo,cell in [(2025,45,'B8'),(2026,30,'C8')]]; Repository(p).store([CompanyCase(company='Synthetic Report Review',symbol='REPORT-REVIEW',universe='Listed',statements=rows)])"
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second CMD window at the repository root, set `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000` and run `npm.cmd run dev -- --hostname 127.0.0.1 --port 3000`. Visit `http://127.0.0.1:3000` and open **My cases → Synthetic Report Review**. The case contains generated data and lives in the disposable database. Keep the reporting series at **Standalone · INR**, the review year at **FY 2026** and **AI evidence from fiscal year** at **FY 2026** whenever returning to the AI panel.
+
+| Step | Action | Expected result |
+|---|---|---|
+| 1 | Click **Generate AI Analysis** in **AI Financial Analyst**. | The panel shows **Newly generated and saved**, **Version 1**, **Offline mock** and **fresh**. The response has `delivery: "generated"`. |
+| 2 | Click **Generate AI Analysis** again with the same scope, then use **Open version** in history. | The repeat POST returns `delivery: "reopened"` and the same report ID. Opening history uses `GET /ai-reports/{id}`. Both actions reuse Version 1. |
+| 3 | Stop FastAPI with `Ctrl+C` and rerun the Uvicorn command in its original CMD window. Reload the dashboard, restore the scope and open Version 1. | Creation time, report ID, findings and citation details match the original. Opening history sends a GET. |
+| 4 | Click **Regenerate AI report**. | A POST to `/ai-brief/regenerate` produces **Version 2** with a new ID and a `previous_report_id` pointing to Version 1. |
+| 5 | Open Version 1 and expand **Inspect evidence** on a cash-flow finding. | The original findings and references remain available, including the FY2026 cash-flow fixture cell `Cash Flow!C8`. |
+| 6 | Open **Altman distress → Edit model inputs**, choose **FY 2025 · Standalone · INR**, set **Cash flow from operations** to `28`, enable **Apply conflicting amounts as a revision**, and click **Save and analyze**. Return to the same FY2026 AI scope. | Versions 1 and 2 are **stale** because FY2025 was the comparable predecessor. Opening either still displays its historical evidence. Generate explicitly to obtain a fresh Version 3. |
+| 7 | On Version 3, choose **Delete saved content → Confirm deletion**. | The panel clears that version. History shows **withheld** and **Saved report content deleted**. Network activity contains the DELETE and history refresh, with no generation POST. The scoped `POST /ai-brief/reuse` returns `{"report":null}`. Earlier versions can still be opened. |
+
+Use the browser Network panel to inspect response metadata during the mock walkthrough. Hosted acceptance requires a separate consented session. Verify displayed claims, currency and period alignment, original citations, quota diagnostics, exact reuse without new inference, and explicit regeneration against representative Adani and Infosys scopes. The earlier owner-reported hosted success remains a partial acceptance result.
+
+### Codex Evidence Pack verification
+
+The offline implementation starts from `259eedc`. It uses the validated candidate-selection pipeline for each new AI report and keeps report storage separate from financial analysis. Exact reuse completed an initial generation, a repeated request and a reopened version after a restart with one mocked provider invocation. The disposable migration test wrote financial statements and a revision to WAL, verified the v2 migration and restored the verified pre-v2 backup. Canonical records, financial results, revisions, integrity checks and foreign keys matched the expected state. An injected migration error rolled back cleanly.
+
+The targeted report suite passed 12 tests and the full local suite passed 209. A clean-source snapshot without private documents, a production database, credentials or tokenizer cache passed 200 with nine private-fixture skips. Both full Python runs reported the existing TestClient deprecation warning. OpenAPI generation and contract checks, TypeScript, the production build and `pip check` passed. Headless Chrome with the mock provider passed scope, generation, history, reopen, regeneration, deletion and diagnostic workflows. The first browser attempt exposed a test-selector issue that was corrected before the passing run. The production database and original reference fingerprints matched the starting snapshot. Hosted acceptance and production migration approval remain open. [Report regression tests](../tests/test_ai_reports.py) · [Browser workflows](../scripts/browser_workflows.mjs)
+
+#### Final review and migration rehearsal
+
+The review corrected history status for damaged reports, verified the stored scope and metadata on exact cache hits, protected cancellation during lease acquisition, and moved the final source read ahead of the write. Credential-shaped evidence is rejected before new inference. Regeneration failures preserve the previous report on screen and expose the new attempt's diagnostics. The migration command rechecks integrity on repeated runs.
+
+The saved SQLite file was inspected read-only at schema v1. Both default listener ports were free, and an exclusive read-only file open succeeded. The database had two companies, 92 statements, 46 revisions and zero digit samples. The four company series cover FY2004 through FY2026 across Consolidated INR and Standalone INR. Integrity passed with zero foreign-key violations. The original file SHA-256, ordered table fingerprints and deterministic result fingerprint are recorded in a Git-ignored JSON receipt under `data/checkpoints/`.
+
+On a disposable copy, a committed page change existed only in WAL before the migration command. Both the v2 file and verified pre-v2 backup contained that change. Full ordered payload fingerprints and deterministic results for all four series matched after migration and restoration. An idempotent rerun and two FastAPI startups left the migrated file byte-identical. An injected DDL failure rolled back to v1 while preserving a verified backup. The original database fingerprint and absence of sidecars matched the starting state.
+
+Forty focused tests and 216 full local Python tests passed. The clean-source run passed 207 with nine private-fixture skips and the existing TestClient deprecation warning. OpenAPI generation and drift checks, TypeScript, the production build and dependency checks passed. The documented seven-step mock walkthrough passed using its exact synthetic seed. Headless Chrome passed the final suite, including failed regeneration, stale predecessor evidence and mobile layout. The first browser run needed a test setup correction to restore the Benford tab before its mobile assertions. At the rehearsal checkpoint, migration of the saved database and representative hosted acceptance were pending.
+
+#### Authorized saved-database migration
+
+On 7 December 2026 local time, both application ports were idle and an exclusive read-only open confirmed that SQLite had no open client. The approved command migrated the saved database from v1 to v2. The pre-v2 backup was independently read and restored into a separate disposable v1 file. Counts and ordered payload fingerprints matched the baseline across two companies, 92 statements, 46 revisions and zero digit samples. Fiscal coverage and deterministic results matched for all four Consolidated INR and Standalone INR series. Integrity checks returned `ok` and foreign-key checks returned zero violations. The backup and private verification receipts remain under the ignored `data/` directory.
+
+FastAPI and the production Next.js dashboard started against the migrated database with inference disabled. A read-only Chrome check opened a saved company and verified the empty report history. API checks covered all four reporting series. Both report tables remained empty and the migrated file was byte-identical after those application checks.
+
+The checkpoint rerun passed 216 local Python tests and 207 clean-source tests, with nine expected private-fixture skips and the existing TestClient deprecation warning. API contract drift checks, TypeScript, the production build, Python dependency checks and the headless Chrome workflows passed. The report-writing browser tests used a disposable database and the mock provider. The saved database, backup, private receipts and original financial source material were excluded from the checkpoint.
+
+### Manual hosted acceptance on schema v2
+
+Keep the server key and the chosen Groq model and response mode in the ignored `.env`. Start FastAPI from a CMD window at the project root with the saved v2 database and Groq enabled.
+
+```cmd
+cd /d E:\AI-Projects\FinForensics-AI
+set "FINFORENSICS_DB=data\finforensics.sqlite3"
+set "PYTHON_DOTENV_DISABLED="
+set "LLM_ENABLED=true"
+set "LLM_PROVIDER=groq"
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Start the dashboard in a second CMD window with `npm.cmd run dev -- --hostname 127.0.0.1 --port 3000` from the same project root.
+
+1. Open **My cases**, choose Adani Enterprises, and select **Consolidated INR**, FY2026 and AI evidence starting FY2025. Check the configured model, response mode, request estimate and quota. Give consent and click **Generate AI Analysis** once. Expect **Newly generated and saved**, a **Hosted AI** version and inspectable source citations. Verify the displayed claims against the deterministic results.
+2. Use **Open version** in **Saved report history** with consent unchecked. The browser sends a GET for that report ID. Compare the creation time, findings, citations and report version. Opening history requires no inference.
+3. Stop FastAPI with `Ctrl+C` and rerun the same command. Reload the case in the same scope and open the saved version. Confirm its report ID, creation time and citations match. Use `/api/ai/status` to confirm `report_history` remains enabled.
+4. When quota allows, give fresh consent and click **Regenerate AI report**. Expect a new report ID, an incremented version and `previous_report_id` referencing the prior version. Open the older entry and verify that its citations and content remain available.
+5. Repeat for a representative Infosys scope. Record only sanitized mode, token usage, outcome and diagnostic fields in the Evidence Pack. Keep original financial evidence and provider credentials local. Hosted acceptance remains open until these checks pass.
 
 ## Windows CMD configuration
 

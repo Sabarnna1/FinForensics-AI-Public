@@ -1,5 +1,6 @@
 """Contracts for opt-in interpretation of deterministic financial evidence."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,14 +14,23 @@ MAX_FINDING_CITATIONS = 8
 MAX_SECTION_FINDINGS = 5
 MAX_SELECTED_CANDIDATES = 12
 ResponseMode = Literal["strict_schema", "json_object"]
+ReportMode = Literal["hosted", "mock", "deterministic"]
 
 
-class BriefRequest(WireModel):
+class BriefScope(WireModel):
     synthetic: bool
     series: str = Field(min_length=1, max_length=32)
     start: int = Field(ge=1900, le=2199)
     end: int = Field(ge=1900, le=2199)
+
+
+class BriefRequest(BriefScope):
     consent: bool = Field(strict=True)
+
+
+class BriefReportQuery(BriefScope):
+    limit: int = Field(default=20, ge=1, le=50)
+    before_id: int | None = Field(default=None, ge=1)
 
 
 class BriefStatus(WireModel):
@@ -32,6 +42,7 @@ class BriefStatus(WireModel):
     message: str
     cooldown_seconds: int = 0
     response_mode: ResponseMode | None = None
+    report_history: bool = False
 
 
 class BriefSource(WireModel):
@@ -108,21 +119,49 @@ class BriefCoverage(WireModel):
     supplemented_sections: list[str]
 
 
-class FinancialBriefReport(WireModel):
-    brief: FinancialBrief
-    evidence: BriefEvidence
-    coverage: BriefCoverage
-
-
-class DeterministicBrief(FinancialBriefReport):
-    report_kind: Literal["deterministic"] = "deterministic"
-
-
 class BriefUsage(WireModel):
     prompt_tokens: int | None = Field(ge=0)
     completion_tokens: int | None = Field(ge=0)
     total_tokens: int | None = Field(ge=0)
     reasoning_tokens: int | None = Field(default=None, ge=0)
+
+
+class BriefReportSummary(BriefScope):
+    id: int
+    case_id: str
+    basis: Basis
+    currency: str
+    years: list[int]
+    version: int
+    previous_report_id: int | None
+    created_at: datetime
+    deleted_at: datetime | None
+    report_mode: ReportMode
+    provider: str | None
+    model: str | None
+    response_mode: ResponseMode | None
+    financial_method_version: str | None
+    benford_method_version: str | None
+    prompt_version: str | None
+    candidate_contract_version: str | None
+    validation_contract_version: str | None
+    freshness: Literal["fresh", "stale", "withheld"]
+    validation_status: Literal["validated", "withheld"]
+    review_status: Literal["unreviewed"]
+    usage: BriefUsage | None = None
+    duration_ms: int | None = None
+
+
+class FinancialBriefReport(WireModel):
+    brief: FinancialBrief
+    evidence: BriefEvidence
+    coverage: BriefCoverage
+    report: BriefReportSummary | None = None
+    delivery: Literal["generated", "reopened"] | None = None
+
+
+class DeterministicBrief(FinancialBriefReport):
+    report_kind: Literal["deterministic"] = "deterministic"
 
 
 class BriefBudget(WireModel):
@@ -214,3 +253,17 @@ class BriefResponse(FinancialBriefReport):
     quota: ProviderQuota | None = None
     response_mode: ResponseMode | None = None
     document_evidence_reviewed: Literal[False] = False
+
+
+class BriefReportHistory(WireModel):
+    reports: list[BriefReportSummary]
+    next_before_id: int | None = None
+
+
+class SavedBrief(WireModel):
+    report: BriefReportSummary
+    payload: BriefResponse | DeterministicBrief | None
+
+
+class BriefReportReuse(WireModel):
+    report: BriefReportSummary | None = None

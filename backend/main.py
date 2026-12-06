@@ -26,10 +26,14 @@ from xlrd.biffh import XLRDError
 from xml.etree.ElementTree import ParseError
 
 from . import contracts as api
-from .brief_contracts import BriefApiError, BriefBudget, BriefRequest, BriefResponse, BriefStatus, DeterministicBrief
+from .brief_contracts import (
+    BriefApiError, BriefBudget, BriefReportHistory, BriefReportQuery, BriefReportReuse, BriefReportSummary,
+    BriefRequest, BriefResponse, BriefScope, BriefStatus, DeterministicBrief, SavedBrief,
+)
 from .brief_evidence import MAX_BRIEF_YEARS, prepare_evidence
 from .brief_service import BriefService
 from .providers import BriefError, Settings, create_provider
+from .report_service import ReportService, report_source
 from .audit import revision_report
 from .analysis import Issue, MESSAGES, analyze, history_series, statement_digits
 from .caching import AnalysisCache, statement_content
@@ -155,6 +159,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     staging = WorkbookStaging(staging_limits or StagingLimits.from_env())
     llm_settings = llm_settings or Settings.from_env()
     briefs = BriefService(llm_settings, brief_provider or create_provider(llm_settings))
+    reports = ReportService(repository, briefs)
 
     async def reap_uploads():
         while True:
@@ -180,7 +185,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     application.add_middleware(BrowserWriteOrigin, origins=origins)
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts, www_redirect=False)
     application.add_middleware(CORSMiddleware, allow_origins=origins,
-                               allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"], expose_headers=["Retry-After"])
+                               allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"], expose_headers=["Retry-After"])
     demo = {case_id(case): case for case in demo_cases()}
 
     @application.exception_handler(DatabaseError)
@@ -191,8 +196,8 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
 
     @application.exception_handler(RequestValidationError)
     async def safe_validation_error(request, exc):
-        if request.url.path.endswith(("/ai-brief", "/ai-brief/budget", "/ai-brief/fallback")):
-            known = {"body", *BriefRequest.model_fields}
+        if "/ai-brief" in request.url.path or "/ai-reports" in request.url.path:
+            known = {"body", "path", "query", *BriefReportQuery.model_fields, "consent", "report_id", "deterministic", "regenerate"}
             return JSONResponse(status_code=422, headers={"Cache-Control": "no-store"}, content={"detail": [
                 {"loc": [part for part in row["loc"] if isinstance(part, int) or part in known],
                  "type": row["type"], "msg": row["msg"]} for row in exc.errors()
@@ -256,11 +261,14 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     @application.get("/api/ai/status", response_model=BriefStatus)
     def ai_status(response: Response):
         response.headers["Cache-Control"] = "no-store"
-        return briefs.status()
+        return briefs.status().model_copy(update={"report_history": reports.store.available})
 
-    def collect_brief_evidence(key, selection):
+    def check_brief_range(selection):
         if not 0 <= selection.end - selection.start < MAX_BRIEF_YEARS:
             raise BriefError(422, "invalid_brief_range", "Choose an ordered range spanning at most five fiscal years.")
+
+    def collect_brief_inputs(key, selection):
+        check_brief_range(selection)
         case = resolve_case(key, True) if selection.synthetic else repository.get(key, include_observations=True)
         if case is None:
             raise HTTPException(404, "Company case was not found")
@@ -270,7 +278,15 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
             raise BriefError(422, "invalid_brief_scope", "Choose an available reporting series and fiscal year range.") from None
         if result["periods"][-1]["year"] != selection.end:
             raise BriefError(422, "invalid_brief_scope", "The selected ending fiscal year is unavailable.")
+        return case, result
+
+    def collect_brief_evidence(key, selection):
+        case, result = collect_brief_inputs(key, selection)
         return prepare_evidence(case, result, selection.synthetic)
+
+    def collect_report_source(key, selection):
+        case, result = collect_brief_inputs(key, selection)
+        return report_source(case, result, selection.synthetic)
 
     def brief_failure(exc):
         headers = {"Cache-Control": "no-store"}
@@ -297,16 +313,67 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     async def ai_brief(key: str, selection: BriefRequest, response: Response):
         try:
             response.headers["Cache-Control"] = "no-store"
-            return await briefs.generate(selection.consent, lambda: run_in_threadpool(collect_brief_evidence, key, selection))
+            return await reports.generate(key, selection, lambda: run_in_threadpool(collect_report_source, key, selection))
+        except BriefError as exc:
+            return brief_failure(exc)
+
+    @application.post("/api/cases/{key}/ai-brief/regenerate", response_model=BriefResponse,
+                      responses={**brief_errors(403, 404, 409, 413, 422, 502, 503, 504),
+                                 429: {"model": BriefApiError, "headers": {"Retry-After": {"schema": {"type": "integer"}}}}})
+    async def regenerate_brief(key: str, selection: BriefRequest, response: Response):
+        try:
+            response.headers["Cache-Control"] = "no-store"
+            return await reports.generate(key, selection, lambda: run_in_threadpool(collect_report_source, key, selection), force=True)
         except BriefError as exc:
             return brief_failure(exc)
 
     @application.post("/api/cases/{key}/ai-brief/fallback", response_model=DeterministicBrief,
-                      responses=brief_errors(403, 404, 413, 422, 502, 503))
-    async def deterministic_brief(key: str, selection: BriefRequest, response: Response):
+                      responses=brief_errors(403, 404, 409, 413, 422, 502, 503))
+    async def deterministic_brief(key: str, selection: BriefRequest, response: Response, regenerate: bool = False):
         try:
             response.headers["Cache-Control"] = "no-store"
-            return await briefs.deterministic(lambda: run_in_threadpool(collect_brief_evidence, key, selection))
+            return await reports.generate(key, selection, lambda: run_in_threadpool(collect_report_source, key, selection),
+                                          deterministic=True, force=regenerate)
+        except BriefError as exc:
+            return brief_failure(exc)
+
+    @application.post("/api/cases/{key}/ai-brief/reuse", response_model=BriefReportReuse,
+                      responses=brief_errors(403, 404, 409, 413, 422, 502, 503))
+    async def brief_reuse(key: str, selection: BriefScope, response: Response, deterministic: bool = False):
+        try:
+            response.headers["Cache-Control"] = "no-store"
+            return await reports.reuse(key, selection, lambda: run_in_threadpool(collect_report_source, key, selection),
+                                       deterministic=deterministic)
+        except BriefError as exc:
+            return brief_failure(exc)
+
+    @application.get("/api/cases/{key}/ai-reports", response_model=BriefReportHistory,
+                     responses=brief_errors(404, 409, 422, 503))
+    async def brief_history(key: str, selection: Annotated[BriefReportQuery, Query()], response: Response):
+        try:
+            response.headers["Cache-Control"] = "no-store"
+            check_brief_range(selection)
+            return await reports.history(key, selection, lambda: run_in_threadpool(collect_report_source, key, selection),
+                                         selection.before_id, selection.limit)
+        except BriefError as exc:
+            return brief_failure(exc)
+
+    @application.get("/api/cases/{key}/ai-reports/{report_id}", response_model=SavedBrief,
+                     responses=brief_errors(404, 409, 422, 503))
+    async def saved_brief(key: str, report_id: int, synthetic: bool, response: Response):
+        try:
+            response.headers["Cache-Control"] = "no-store"
+            return await reports.get(key, synthetic, report_id,
+                                     lambda selection: run_in_threadpool(collect_report_source, key, selection))
+        except BriefError as exc:
+            return brief_failure(exc)
+
+    @application.delete("/api/cases/{key}/ai-reports/{report_id}", response_model=BriefReportSummary,
+                        responses=brief_errors(403, 404, 409, 422, 503))
+    async def delete_brief(key: str, report_id: int, synthetic: bool, response: Response):
+        try:
+            response.headers["Cache-Control"] = "no-store"
+            return await reports.delete(key, synthetic, report_id)
         except BriefError as exc:
             return brief_failure(exc)
 

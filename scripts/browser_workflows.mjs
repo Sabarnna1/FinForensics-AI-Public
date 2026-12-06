@@ -5,6 +5,7 @@ import { basename, resolve } from "node:path";
 const workbookPaths = ["balance-sheet", "profit-loss", "cash-flow"].map(name =>
   resolve("references/sample_imports/tcs-" + name + ".xlsx"));
 const visible = locator => locator.waitFor({ state: "visible", timeout: 25000 });
+const briefGeneration = /\/ai-brief(?:\/regenerate)?$/;
 
 export async function browserWorkflows(browser, { api, ui }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
@@ -28,7 +29,7 @@ export async function browserWorkflows(browser, { api, ui }) {
     if (path === "/api/import/workbooks/confirm" && response.status() === 201) savedCount++;
     if (path.endsWith("/ai-brief")) briefCount++;
     if (response.status() >= 400 && !(path === "/api/import/workbooks/confirm" && response.status() === 400) &&
-        !(expectsBriefFailure && path.endsWith("/ai-brief") && response.status() === 502)) {
+        !(expectsBriefFailure && briefGeneration.test(path) && response.status() === 502)) {
       failures.push(response.status() + " " + path);
     }
   });
@@ -194,6 +195,40 @@ export async function browserWorkflows(browser, { api, ui }) {
     assert.equal(briefCount, 1);
     console.log("PASS offline AI panel, explicit generation, scoped evidence and citations");
 
+    const reportHistory = evidence.locator("details").filter({ has: page.getByText("Saved report history", { exact: true }) });
+    await visible(evidence.getByText("Newly generated and saved", { exact: true }));
+    const firstReport = reportHistory.locator("li").filter({ hasText: "Version 1" });
+    await visible(firstReport.getByText("Latest saved version", { exact: true }));
+    await firstReport.getByRole("button", { name: "Open version", exact: true }).click();
+    await visible(evidence.getByText("Reopened saved report", { exact: true }));
+    assert.equal(briefCount, 1);
+    expectsBriefFailure = true;
+    await page.route("**/ai-brief/regenerate", route => route.fulfill({
+      status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
+      json: { code: "invalid_brief", detail: "Regeneration failed validation.", diagnostic: {
+        kind: "invalid_selection", stage: "candidate_selection", usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      } },
+    }), { times: 1 });
+    await button("Regenerate AI report").click();
+    await visible(evidence.getByRole("alert").filter({ hasText: "Regeneration failed validation." }));
+    await visible(evidence.getByText("Reopened saved report", { exact: true }));
+    await visible(evidence.getByText(/Actual usage .* 120 total tokens/));
+    assert.equal(await reportHistory.locator("li").count(), 1);
+    expectsBriefFailure = false;
+    const regenerated = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/ai-brief/regenerate"));
+    await button("Regenerate AI report").click();
+    assert.ok((await regenerated).ok());
+    const secondReport = reportHistory.locator("li").filter({ hasText: "Version 2" });
+    await visible(secondReport.getByText("Latest saved version", { exact: true }));
+    await secondReport.getByRole("button", { name: "Delete saved content", exact: true }).click();
+    await secondReport.getByRole("button", { name: "Confirm deletion", exact: true }).click();
+    await visible(secondReport.getByText("Saved report content deleted.", { exact: true }));
+    await visible(secondReport.getByText("withheld", { exact: true }));
+    await firstReport.getByRole("button", { name: "Open version", exact: true }).click();
+    await visible(evidence.getByText("Reopened saved report", { exact: true }));
+    assert.equal(briefCount, 1);
+    console.log("PASS saved report history, reopening without generation, failed and successful regeneration, local deletion");
+
     expectsBriefFailure = true;
     await page.route("**/ai-brief", route => route.fulfill({
       status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
@@ -326,6 +361,28 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(evidence.getByText(/Coursework comparison/));
     console.log("PASS persistence after reload, zero borrowing context, complete synthetic Altman, annual/pooled inferential digits");
 
+    await button("AI Financial Analyst").click();
+    await select("AI evidence from fiscal year", "2026");
+    await button("Generate AI Analysis").click();
+    await visible(evidence.getByText("Newly generated and saved", { exact: true }));
+    await button("Altman distress").click();
+    await button("Edit model inputs").click();
+    await field("Period to edit").selectOption({ label: "FY 2025 · Standalone · INR" });
+    await field("Cash flow from operations").fill("28");
+    await dialog.getByRole("checkbox", { name: /Apply conflicting amounts/ }).check();
+    await button("Save and analyze").click();
+    await dialog.waitFor({ state: "hidden" });
+    await button("AI Financial Analyst").click();
+    await select("AI evidence from fiscal year", "2026");
+    await visible(reportHistory.getByText("stale", { exact: true }));
+    await reportHistory.getByRole("button", { name: "Open version", exact: true }).click();
+    await visible(evidence.getByText("Reopened saved report", { exact: true }));
+    await visible(evidence.getByText(/reflects the evidence available at generation/));
+    assert.equal(briefCount, 7);
+    console.log("PASS predecessor revision marks the prior report stale and reopening avoids regeneration");
+
+    await button("Benford & KS").click();
+    await select("Digit population", "pool");
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate(() => window.scrollTo(0, window.scrollY));
@@ -358,7 +415,7 @@ export async function browserWorkflows(browser, { api, ui }) {
     }
     const unexpected = pendingErrors.filter(([text, url]) =>
       !(url.includes("/workbooks/confirm") && /400/.test(text)) &&
-      !(url.endsWith("/ai-brief") && /502/.test(text)));
+      !(briefGeneration.test(url) && /502/.test(text)));
     assert.deepEqual([...failures, ...unexpected.map(([error, url]) => error + " " + url)], []);
     console.log("PASS desktop and 390px mobile layout, keyboard interaction, no unexpected console or network errors");
     console.log("Chrome version " + browser.version());

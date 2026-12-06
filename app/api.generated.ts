@@ -104,6 +104,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{key}/ai-brief/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate Brief */
+        post: operations["regenerate_brief_api_cases__key__ai_brief_regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{key}/ai-brief/reuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Brief Reuse */
+        post: operations["brief_reuse_api_cases__key__ai_brief_reuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{key}/ai-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brief History */
+        get: operations["brief_history_api_cases__key__ai_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{key}/ai-reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved Brief */
+        get: operations["saved_brief_api_cases__key__ai_reports__report_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Brief */
+        delete: operations["delete_brief_api_cases__key__ai_reports__report_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{key}/digits": {
         parameters: {
             query?: never;
@@ -682,6 +751,91 @@ export interface components {
             /** Years */
             years: number[];
         };
+        /** BriefReportHistory */
+        BriefReportHistory: {
+            /** Next Before Id */
+            next_before_id?: number | null;
+            /** Reports */
+            reports: components["schemas"]["BriefReportSummary"][];
+        };
+        /** BriefReportReuse */
+        BriefReportReuse: {
+            report?: components["schemas"]["BriefReportSummary"] | null;
+        };
+        /** BriefReportSummary */
+        BriefReportSummary: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "Consolidated" | "Standalone";
+            /** Benford Method Version */
+            benford_method_version: string | null;
+            /** Candidate Contract Version */
+            candidate_contract_version: string | null;
+            /** Case Id */
+            case_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** End */
+            end: number;
+            /** Financial Method Version */
+            financial_method_version: string | null;
+            /**
+             * Freshness
+             * @enum {string}
+             */
+            freshness: "fresh" | "stale" | "withheld";
+            /** Id */
+            id: number;
+            /** Model */
+            model: string | null;
+            /** Previous Report Id */
+            previous_report_id: number | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Report Mode
+             * @enum {string}
+             */
+            report_mode: "hosted" | "mock" | "deterministic";
+            /** Response Mode */
+            response_mode: ("strict_schema" | "json_object") | null;
+            /**
+             * Review Status
+             * @constant
+             */
+            review_status: "unreviewed";
+            /** Series */
+            series: string;
+            /** Start */
+            start: number;
+            /** Synthetic */
+            synthetic: boolean;
+            usage?: components["schemas"]["BriefUsage"] | null;
+            /** Validation Contract Version */
+            validation_contract_version: string | null;
+            /**
+             * Validation Status
+             * @enum {string}
+             */
+            validation_status: "validated" | "withheld";
+            /** Version */
+            version: number;
+            /** Years */
+            years: number[];
+        };
         /** BriefRequest */
         BriefRequest: {
             /** Consent */
@@ -700,6 +854,8 @@ export interface components {
             brief: components["schemas"]["FinancialBrief"];
             budget: components["schemas"]["BriefBudget"];
             coverage: components["schemas"]["BriefCoverage"];
+            /** Delivery */
+            delivery?: ("generated" | "reopened") | null;
             /**
              * Document Evidence Reviewed
              * @default false
@@ -716,9 +872,21 @@ export interface components {
             /** Provider */
             provider: string;
             quota?: components["schemas"]["ProviderQuota"] | null;
+            report?: components["schemas"]["BriefReportSummary"] | null;
             /** Response Mode */
             response_mode?: ("strict_schema" | "json_object") | null;
             usage: components["schemas"]["BriefUsage"] | null;
+        };
+        /** BriefScope */
+        BriefScope: {
+            /** End */
+            end: number;
+            /** Series */
+            series: string;
+            /** Start */
+            start: number;
+            /** Synthetic */
+            synthetic: boolean;
         };
         /** BriefSource */
         BriefSource: {
@@ -757,6 +925,11 @@ export interface components {
             model: string | null;
             /** Provider */
             provider: string;
+            /**
+             * Report History
+             * @default false
+             */
+            report_history?: boolean;
             /** Response Mode */
             response_mode?: ("strict_schema" | "json_object") | null;
         };
@@ -914,7 +1087,10 @@ export interface components {
         DeterministicBrief: {
             brief: components["schemas"]["FinancialBrief"];
             coverage: components["schemas"]["BriefCoverage"];
+            /** Delivery */
+            delivery?: ("generated" | "reopened") | null;
             evidence: components["schemas"]["BriefEvidence"];
+            report?: components["schemas"]["BriefReportSummary"] | null;
             /**
              * Report Kind
              * @default deterministic
@@ -1339,6 +1515,12 @@ export interface components {
             series: string | null;
             /** Year */
             year: number | null;
+        };
+        /** SavedBrief */
+        SavedBrief: {
+            /** Payload */
+            payload: components["schemas"]["BriefResponse"] | components["schemas"]["DeterministicBrief"] | null;
+            report: components["schemas"]["BriefReportSummary"];
         };
         /** SemanticDiagnostic */
         SemanticDiagnostic: {
@@ -1990,7 +2172,9 @@ export interface operations {
     };
     deterministic_brief_api_cases__key__ai_brief_fallback_post: {
         parameters: {
-            query?: never;
+            query?: {
+                regenerate?: boolean;
+            };
             header?: never;
             path: {
                 key: string;
@@ -2030,6 +2214,15 @@ export interface operations {
                     "application/json": components["schemas"]["BriefApiError"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
             /** @description Content Too Large */
             413: {
                 headers: {
@@ -2050,6 +2243,401 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+        };
+    };
+    regenerate_brief_api_cases__key__ai_brief_regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BriefRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+        };
+    };
+    brief_reuse_api_cases__key__ai_brief_reuse_post: {
+        parameters: {
+            query?: {
+                deterministic?: boolean;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BriefScope"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefReportReuse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+        };
+    };
+    brief_history_api_cases__key__ai_reports_get: {
+        parameters: {
+            query: {
+                synthetic: boolean;
+                series: string;
+                start: number;
+                end: number;
+                limit?: number;
+                before_id?: number | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefReportHistory"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+        };
+    };
+    saved_brief_api_cases__key__ai_reports__report_id__get: {
+        parameters: {
+            query: {
+                synthetic: boolean;
+            };
+            header?: never;
+            path: {
+                key: string;
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedBrief"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+        };
+    };
+    delete_brief_api_cases__key__ai_reports__report_id__delete: {
+        parameters: {
+            query: {
+                synthetic: boolean;
+            };
+            header?: never;
+            path: {
+                key: string;
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefReportSummary"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -21,7 +21,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Statistical analysis | Benford digit frequencies and KS analysis; inferential testing requires a suitable reviewed sample |
 | Historical analysis | Dynamic fiscal-year ranges, separate reporting series, missing-input diagnostics |
 | Auditability | Source-cell provenance, archived revisions and CSV/Excel exports |
-| AI Financial Analyst | Opt-in Groq-powered interpretation with structured evidence citations and financial claim checks |
+| AI Financial Analyst | Opt-in Groq interpretation with validated evidence citations and versioned local report history on SQLite v2 |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
@@ -139,7 +139,8 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Historical analysis, provenance, revisions and exports
 - [x] Database and performance optimisation
 - [x] Opt-in AI interpretation and structured claim validation
-- [ ] Complete live AI validation and persistent investigation history
+- [x] Add local financial report history, exact reuse and explicit regeneration
+- [ ] Complete hosted AI acceptance and approve the saved database migration
 - [ ] Verify and consolidate research methodologies
 - [ ] Annual report and prospectus ingestion
 - [ ] Document embeddings, hybrid retrieval and evidence citations

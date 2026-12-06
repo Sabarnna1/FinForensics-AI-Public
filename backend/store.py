@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Lock
 
 from .models import CompanyCase, DigitSample, Statement
-from .store_schema import DatabaseError, SCHEMA, TABLES, VERSION, backup_database, open_connection, sqlite
+from .store_schema import DatabaseError, REPORT_SCHEMA, REPORT_TABLES, SCHEMA, TABLES, VERSION, backup_database, open_connection, sqlite
 
 
 class PeriodConflict(ValueError):
@@ -127,6 +127,7 @@ class Repository:
     def __init__(self, path):
         self.path = Path(path).resolve()
         self._initialized = False
+        self.schema_version = None
         self._initialization_lock = Lock()
 
     def initialize(self):
@@ -142,14 +143,11 @@ class Repository:
                             if con.execute("PRAGMA user_version").fetchone()[0] == 0:
                                 self._migrate(con)
                     version = con.execute("PRAGMA user_version").fetchone()[0]
-                    if version != VERSION:
-                        raise DatabaseError(f"Unsupported SQLite schema version {version}. Expected {VERSION}.")
-                    tables = {row[0] for row in con.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-                    if not TABLES <= tables or not con.execute("SELECT 1 FROM schema_migrations WHERE version=?", (VERSION,)).fetchone():
-                        raise DatabaseError("SQLite schema does not match the recorded version.")
+                    self._verify_schema(con, version)
                     if con.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
                         if con.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                             raise DatabaseError("SQLite could not enable WAL on this database file.")
+                self.schema_version = version
                 self._initialized = True
             except (sqlite.Error, OSError) as error:
                 raise DatabaseError(f"Cannot initialize SQLite at {self.path}: {error}") from error
@@ -162,7 +160,7 @@ class Repository:
         backup = None
         if legacy:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-            backup = backup_database(self.path, self.path.with_name(f"{self.path.name}.pre-v{VERSION}-{stamp}.sqlite3"))
+            backup = backup_database(self.path, self.path.with_name(f"{self.path.name}.pre-v1-{stamp}.sqlite3"))
         try:
             if "period_revisions" in tables:
                 con.execute("ALTER TABLE period_revisions RENAME TO legacy_period_revisions")
@@ -197,12 +195,55 @@ class Repository:
                     con.execute("DROP TABLE legacy_period_revisions")
                 con.execute("DROP TABLE cases")
             con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
-                        (VERSION, "Normalize Phase 1 case histories" if legacy else "Initialize relational case storage",
+                        (1, "Normalize Phase 1 case histories" if legacy else "Initialize relational case storage",
                          backup.name if backup else None))
-            con.execute(f"PRAGMA user_version = {VERSION}")
+            con.execute("PRAGMA user_version = 1")
+            if not legacy:
+                self._add_report_schema(con, None)
         except (sqlite.Error, ValueError) as error:
             recovery = f" Backup: {backup}." if backup else ""
             raise DatabaseError(f"SQLite migration rolled back. {str(error).splitlines()[0]}.{recovery}") from error
+
+    @staticmethod
+    def _verify_schema(con, version):
+        if version not in (1, VERSION):
+            raise DatabaseError(f"Unsupported SQLite schema version {version}. Expected 1 or {VERSION}.")
+        tables = {row[0] for row in con.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        required = TABLES | REPORT_TABLES if version == VERSION else TABLES
+        if (not required <= tables or (version == 1 and REPORT_TABLES & tables)
+                or not con.execute("SELECT 1 FROM schema_migrations WHERE version=?", (version,)).fetchone()):
+            raise DatabaseError("SQLite schema does not match the recorded version.")
+
+    @staticmethod
+    def _add_report_schema(con, backup):
+        for statement in REPORT_SCHEMA:
+            con.execute(statement)
+        con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
+                    (VERSION, "Add versioned financial brief storage", backup.name if backup else None))
+        con.execute(f"PRAGMA user_version = {VERSION}")
+
+    def migrate_reports(self):
+        """Explicitly upgrade an existing v1 file with a consistent, verified pre-v2 backup."""
+        if not self.path.is_file():
+            raise DatabaseError("The selected database file does not exist.")
+        backup = None
+        try:
+            with self._initialization_lock:
+                with closing(open_connection(self.path, create=False)) as con, con:
+                    con.execute("BEGIN IMMEDIATE")
+                    version = con.execute("PRAGMA user_version").fetchone()[0]
+                    self._verify_schema(con, version)
+                    if version == 1:
+                        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                        backup = backup_database(self.path, self.path.with_name(f"{self.path.name}.pre-v2-{stamp}.sqlite3"))
+                        self._add_report_schema(con, backup)
+                    if con.execute("PRAGMA foreign_key_check").fetchone() or con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                        raise DatabaseError("Report migration failed SQLite integrity or foreign key checks.")
+                self._initialized = False
+            return backup
+        except (sqlite.Error, OSError, DatabaseError) as error:
+            recovery = f" Verified backup: {backup}." if backup else ""
+            raise DatabaseError(f"Report migration rolled back. {error}.{recovery}") from error
 
     def connect(self):
         self.initialize()
@@ -415,3 +456,81 @@ class Repository:
 
 
 LATEST_ONE = LATEST.replace(SERIES_RANK.format(filter=""), SERIES_RANK.format(filter="WHERE case_id=?"))
+
+REPORT_COLUMNS = """id, case_id, synthetic, series, start_year, end_year, mode, stream_key, reuse_key,
+    version, previous_report_id, created_at, deleted_at, review_status, validation_status, metadata"""
+
+
+class ReportStore:
+    def __init__(self, repository):
+        self.repository = repository
+
+    @property
+    def available(self):
+        self.repository.initialize()
+        return self.repository.schema_version == VERSION
+
+    def page(self, scope, before_id, limit):
+        with closing(self.repository.connect()) as con:
+            rows = con.execute(f"""SELECT {REPORT_COLUMNS}, payload, payload_hash FROM ai_reports
+                WHERE case_id=? AND synthetic=? AND series=? AND start_year=? AND end_year=?
+                AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?""", (*scope, before_id, before_id, limit))
+            return [dict(row) for row in rows]
+
+    def get(self, case, synthetic, id_):
+        with closing(self.repository.connect()) as con:
+            row = con.execute("""SELECT * FROM ai_reports WHERE case_id=? AND synthetic=? AND id=?""",
+                              (case, synthetic, id_)).fetchone()
+            return dict(row) if row else None
+
+    def reusable(self, scope, mode, stream, reuse_key):
+        # The newest tombstone for an identity blocks implicit reuse of older versions of it.
+        with closing(self.repository.connect()) as con:
+            row = con.execute("""SELECT * FROM ai_reports WHERE stream_key=? AND reuse_key=?
+                AND case_id=? AND synthetic=? AND series=? AND start_year=? AND end_year=? AND mode=?
+                ORDER BY id DESC LIMIT 1""", (stream, reuse_key, *scope, mode)).fetchone()
+            return dict(row) if row else None
+
+    def claim(self, lease, token):
+        with closing(self.repository.connect()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("DELETE FROM ai_report_leases WHERE expires_at <= unixepoch()")
+            # Groq has bounded timeouts and connection retries. A crashed worker cannot hold the lease forever.
+            return con.execute("INSERT OR IGNORE INTO ai_report_leases VALUES (?, ?, unixepoch() + 300)",
+                               (lease, token)).rowcount == 1
+
+    def release(self, lease, token):
+        with closing(self.repository.connect()) as con, con:
+            con.execute("DELETE FROM ai_report_leases WHERE stream_key=? AND token=?", (lease, token))
+
+    def save(self, scope, mode, stream, reuse_key, metadata, payload, payload_hash, *, lease, token):
+        with closing(self.repository.connect()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            owned = con.execute("""SELECT 1 FROM ai_report_leases
+                WHERE stream_key=? AND token=? AND expires_at > unixepoch()""", (lease, token)).fetchone()
+            if not owned:
+                return None
+            previous = con.execute("""SELECT id, version FROM ai_reports WHERE stream_key=?
+                ORDER BY version DESC LIMIT 1""", (stream,)).fetchone()
+            version = previous["version"] + 1 if previous else 1
+            previous_id = previous["id"] if previous else None
+            created = con.execute("""INSERT INTO ai_reports(
+                    case_id, synthetic, series, start_year, end_year, mode, stream_key, reuse_key,
+                    version, previous_report_id, metadata, payload, payload_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (*scope, mode, stream, reuse_key, version, previous_id, encode(metadata), payload, payload_hash))
+            row = con.execute(f"SELECT {REPORT_COLUMNS} FROM ai_reports WHERE id=?", (created.lastrowid,)).fetchone()
+            con.execute("DELETE FROM ai_report_leases WHERE stream_key=? AND token=?", (lease, token))
+            return dict(row)
+
+    def delete(self, case, synthetic, id_):
+        with closing(self.repository.connect()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("""UPDATE ai_reports SET payload=NULL, payload_hash=NULL, validation_status='withheld',
+                metadata=json_remove(metadata, '$.usage', '$.duration_ms', '$.generation_settings'),
+                deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE case_id=? AND synthetic=? AND id=? AND deleted_at IS NULL""",
+                (case, synthetic, id_))
+            row = con.execute(f"""SELECT {REPORT_COLUMNS} FROM ai_reports
+                WHERE case_id=? AND synthetic=? AND id=?""", (case, synthetic, id_)).fetchone()
+            return dict(row) if row else None
