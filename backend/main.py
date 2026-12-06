@@ -26,7 +26,7 @@ from xlrd.biffh import XLRDError
 from xml.etree.ElementTree import ParseError
 
 from . import contracts as api
-from .brief_contracts import BriefApiError, BriefBudget, BriefRequest, BriefResponse, BriefStatus
+from .brief_contracts import BriefApiError, BriefBudget, BriefRequest, BriefResponse, BriefStatus, DeterministicBrief
 from .brief_evidence import MAX_BRIEF_YEARS, prepare_evidence
 from .brief_service import BriefService
 from .providers import BriefError, Settings, create_provider
@@ -191,7 +191,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
 
     @application.exception_handler(RequestValidationError)
     async def safe_validation_error(request, exc):
-        if request.url.path.endswith(("/ai-brief", "/ai-brief/budget")):
+        if request.url.path.endswith(("/ai-brief", "/ai-brief/budget", "/ai-brief/fallback")):
             known = {"body", *BriefRequest.model_fields}
             return JSONResponse(status_code=422, headers={"Cache-Control": "no-store"}, content={"detail": [
                 {"loc": [part for part in row["loc"] if isinstance(part, int) or part in known],
@@ -298,6 +298,15 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
         try:
             response.headers["Cache-Control"] = "no-store"
             return await briefs.generate(selection.consent, lambda: run_in_threadpool(collect_brief_evidence, key, selection))
+        except BriefError as exc:
+            return brief_failure(exc)
+
+    @application.post("/api/cases/{key}/ai-brief/fallback", response_model=DeterministicBrief,
+                      responses=brief_errors(403, 404, 413, 422, 502, 503))
+    async def deterministic_brief(key: str, selection: BriefRequest, response: Response):
+        try:
+            response.headers["Cache-Control"] = "no-store"
+            return await briefs.deterministic(lambda: run_in_threadpool(collect_brief_evidence, key, selection))
         except BriefError as exc:
             return brief_failure(exc)
 

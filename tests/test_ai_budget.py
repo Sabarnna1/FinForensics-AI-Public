@@ -8,11 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import brief_budget, brief_service
-from backend.brief_contracts import BriefEvidence, BriefSource, EvidenceFact
+from backend.brief_candidates import build_registry
+from backend.brief_contracts import BriefEvidence, BriefSource, EvidenceFact, FinancialBrief
 from backend.brief_evidence import input_facts, provider_input
 from backend.brief_service import BriefService, SYSTEM_PROMPT, validate_brief
 from backend.main import create_app
-from backend.providers import BriefError, GroqProvider, MockProvider, Settings
+from backend.providers import BriefError, GroqProvider, Settings
 
 
 def large_ledger():
@@ -56,7 +57,8 @@ def test_additional_compaction_preserves_core_material_inputs_and_ids(monkeypatc
     evidence = large_ledger()
     nominal = Settings(provider="mock", input_tokens=60000)
     estimate = brief_budget.estimate
-    smallest = estimate(SYSTEM_PROMPT, provider_input(evidence, level=2), nominal, 0, len(evidence.facts), True)
+    user, _ = build_registry(evidence, provider_input(evidence, level=2))
+    smallest = estimate(SYSTEM_PROMPT, user, nominal, 0, len(evidence.facts), True)
     plan = brief_budget.plan_brief(SYSTEM_PROMPT, evidence, replace(nominal, input_tokens=smallest.estimated_input_tokens))
     assert plan.budget.sendable and plan.budget.compacted
     assert len(evidence.facts) == 105
@@ -69,9 +71,9 @@ def test_additional_compaction_preserves_core_material_inputs_and_ids(monkeypatc
             assert shipped[fact.id]["value"] == fact.value
             assert shipped[fact.id]["status"] == fact.status
             assert shipped[fact.id].get("reason_code") == fact.reason_code
-    result = asyncio.run(MockProvider().generate(SYSTEM_PROMPT, plan.user))
-    invalid = json.loads(result.text)
-    invalid["executive_summary"]["evidence_ids"] = ["FY2022.CFO_DEBT"]
+    assert all(set(candidate.finding.evidence_ids) <= plan.visible_ids for candidate in plan.registry.candidates)
+    invalid = {name: [] for name in FinancialBrief.model_fields}
+    invalid["executive_summary"] = {"text": "review", "evidence_ids": ["FY2022.CFO_DEBT"]}
     with pytest.raises(BriefError) as failure:
         validate_brief(json.dumps(invalid), evidence, plan.visible_ids)
     assert failure.value.diagnostic.kind == "invalid_citation"

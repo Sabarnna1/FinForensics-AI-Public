@@ -9,6 +9,12 @@ from .contracts import ApiError, Basis, WireModel
 from .models import Unit
 
 
+MAX_FINDING_CITATIONS = 8
+MAX_SECTION_FINDINGS = 5
+MAX_SELECTED_CANDIDATES = 12
+ResponseMode = Literal["strict_schema", "json_object"]
+
+
 class BriefRequest(WireModel):
     synthetic: bool
     series: str = Field(min_length=1, max_length=32)
@@ -25,6 +31,7 @@ class BriefStatus(WireModel):
     hosted: bool
     message: str
     cooldown_seconds: int = 0
+    response_mode: ResponseMode | None = None
 
 
 class BriefSource(WireModel):
@@ -74,20 +81,41 @@ class BriefEvidence(WireModel):
 class CitedFinding(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str = Field(min_length=1, max_length=700)
-    evidence_ids: list[str] = Field(min_length=1, max_length=8)
+    evidence_ids: list[str] = Field(min_length=1, max_length=MAX_FINDING_CITATIONS)
 
 
 class FinancialBrief(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     executive_summary: CitedFinding
-    key_concerns: list[CitedFinding] = Field(max_length=5)
-    favourable_observations: list[CitedFinding] = Field(max_length=5)
-    historical_trends: list[CitedFinding] = Field(max_length=5)
-    earnings_quality: list[CitedFinding] = Field(max_length=5)
-    financial_distress: list[CitedFinding] = Field(max_length=5)
-    alternative_explanations: list[CitedFinding] = Field(max_length=5)
-    data_limitations: list[CitedFinding] = Field(max_length=5)
-    investigation_questions: list[CitedFinding] = Field(max_length=5)
+    key_concerns: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+    favourable_observations: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+    historical_trends: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+    earnings_quality: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+    financial_distress: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+    alternative_explanations: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+    data_limitations: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+    investigation_questions: list[CitedFinding] = Field(max_length=MAX_SECTION_FINDINGS)
+
+
+class CandidateSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    selected_ids: list[str] = Field(min_length=1, max_length=MAX_SELECTED_CANDIDATES)
+
+
+class BriefCoverage(WireModel):
+    available_candidates: int
+    selected_candidates: int
+    supplemented_sections: list[str]
+
+
+class FinancialBriefReport(WireModel):
+    brief: FinancialBrief
+    evidence: BriefEvidence
+    coverage: BriefCoverage
+
+
+class DeterministicBrief(FinancialBriefReport):
+    report_kind: Literal["deterministic"] = "deterministic"
 
 
 class BriefUsage(WireModel):
@@ -113,6 +141,7 @@ class BriefBudget(WireModel):
     sent_records: int
     compacted: bool
     sendable: bool
+    candidates: int = 0
 
 
 class ProviderQuota(WireModel):
@@ -148,10 +177,18 @@ class ProviderRejection(WireModel):
     error_type: str | None = None
     parameter: str | None = None
     message: str
+    failed_generation: Literal["invalid_json", "json_object", "non_object_json", "too_large"] | None = None
 
 
 class BriefDiagnostics(WireModel):
     kind: str
+    stage: Literal["provider_transport", "provider_http", "provider_envelope", "completion", "json_decode",
+                   "wire_schema", "local_constraints", "evidence", "financial_semantics", "rendering",
+                   "response_contract", "response_safety", "candidate_selection"] | None = None
+    rule: str | None = None
+    field_path: str | None = None
+    response_mode: ResponseMode | None = None
+    withheld_candidates: int | None = None
     upstream_status: int | None = None
     finish_reason: str | None = None
     quota: ProviderQuota | None = None
@@ -167,9 +204,7 @@ class BriefApiError(ApiError):
     diagnostic: BriefDiagnostics | None = None
 
 
-class BriefResponse(WireModel):
-    brief: FinancialBrief
-    evidence: BriefEvidence
+class BriefResponse(FinancialBriefReport):
     provider: str
     model: str
     prompt_version: str
@@ -177,4 +212,5 @@ class BriefResponse(WireModel):
     usage: BriefUsage | None
     budget: BriefBudget
     quota: ProviderQuota | None = None
+    response_mode: ResponseMode | None = None
     document_evidence_reviewed: Literal[False] = False

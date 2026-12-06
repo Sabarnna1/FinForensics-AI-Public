@@ -20,6 +20,19 @@ def metric_id(id_):
     return re.sub(r"^FY[0-9]{4}\.", "", id_)
 
 
+def concern_anchor(fact):
+    return fact.status in {"flagged", "warning"} or (
+        fact.status == "observation" and metric_id(fact.id) in {"CFO", "PAT"}
+        and fact.value is not None and fact.value < 0)
+
+
+def threshold_relation(fact):
+    if (fact.value is None or fact.review_threshold is None or fact.review_operator is None
+            or not isfinite(fact.value) or not isfinite(fact.review_threshold)):
+        return None
+    return "above" if fact.value > fact.review_threshold else "below" if fact.value < fact.review_threshold else "equal"
+
+
 def sign(value):
     return "-" if value < 0 else "+" if value > 0 else "0"
 
@@ -100,9 +113,9 @@ INTERPRETATIONS = {
     "distress_context": ({"ALTMAN"},
                           "The score screens for financial distress. Verify the model's applicability and the issuer's funding disclosures."),
     "billing_hypothesis": ({"BENEISH.DSRI", "REC", "REC_GROWTH"},
-                            "Hypothesis to test: billing or collection timing could contribute to the reported receivables pattern. Check the ageing and subsequent receipts."),
+                            "Hypothesis to test: billing or collection timing could contribute to the reported receivables pattern. Check ageing, credit terms and subsequent receipts for supporting or contrary evidence."),
     "timing_hypothesis": ({"BENEISH.TATA", "ACC", "CASH", "CFO", "PAT", "WC"},
-                           "Hypothesis to test: working capital timing or non-cash items could affect cash conversion. Check the operating cash flow reconciliation."),
+                           "Hypothesis to test: working capital timing or non-cash items could affect cash conversion. Check the operating cash flow reconciliation for supporting or contrary evidence."),
 }
 
 
@@ -119,7 +132,7 @@ def render_claim(intent, facts, evidence, section):
         raise ClaimError("incompatible_evidence", "Use distress_context with a measured Altman score. Discuss missing model inputs under data limitations.")
     ids = {fact.id for fact in facts}
     if intent in TREND_INTENTS:
-        trend = next((item for item in evidence.trends if {item.previous_id, item.current_id} == ids), None)
+        trend = next((item for item in (evidence.trends or []) if {item.previous_id, item.current_id} == ids), None)
         if not trend or trend.direction == "unavailable":
             raise ClaimError("unavailable_trend", "Cite two available readings of the same metric from a supplied comparable trend.")
         if trend.direction != intent:
@@ -130,10 +143,9 @@ def render_claim(intent, facts, evidence, section):
         return f"{current.label} {movement} from {old} in FY{previous.year} to {new} in FY{current.year}."
     if intent in THRESHOLD_INTENTS:
         fact = facts[0]
-        if (len(facts) != 1 or fact.value is None or fact.review_threshold is None or fact.review_operator is None
-                or not isfinite(fact.value) or not isfinite(fact.review_threshold)):
+        relation = threshold_relation(fact)
+        if len(facts) != 1 or relation is None:
             raise ClaimError("incompatible_evidence", "Cite one measured metric with an applicable review threshold.")
-        relation = "above" if fact.value > fact.review_threshold else "below" if fact.value < fact.review_threshold else "equal"
         if relation != intent:
             raise ClaimError("threshold_mismatch", f"The value is {relation} relative to the configured threshold. Compare unrounded values.")
         value, threshold = display_comparison(fact.value, fact.review_threshold, fact.unit, evidence.currency)

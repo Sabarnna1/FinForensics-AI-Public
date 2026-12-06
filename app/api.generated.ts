@@ -87,6 +87,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{key}/ai-brief/fallback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deterministic Brief */
+        post: operations["deterministic_brief_api_cases__key__ai_brief_fallback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{key}/digits": {
         parameters: {
             query?: never;
@@ -568,6 +585,11 @@ export interface components {
         };
         /** BriefBudget */
         BriefBudget: {
+            /**
+             * Candidates
+             * @default 0
+             */
+            candidates?: number;
             /** Compacted */
             compacted: boolean;
             /** Completion Budget */
@@ -602,22 +624,41 @@ export interface components {
             /** User Tokens */
             user_tokens: number;
         };
+        /** BriefCoverage */
+        BriefCoverage: {
+            /** Available Candidates */
+            available_candidates: number;
+            /** Selected Candidates */
+            selected_candidates: number;
+            /** Supplemented Sections */
+            supplemented_sections: string[];
+        };
         /** BriefDiagnostics */
         BriefDiagnostics: {
             budget?: components["schemas"]["BriefBudget"] | null;
             citation?: components["schemas"]["CitationDiagnostic"] | null;
             /** Cooldown Seconds */
             cooldown_seconds?: number | null;
+            /** Field Path */
+            field_path?: string | null;
             /** Finish Reason */
             finish_reason?: string | null;
             /** Kind */
             kind: string;
             provider_error?: components["schemas"]["ProviderRejection"] | null;
             quota?: components["schemas"]["ProviderQuota"] | null;
+            /** Response Mode */
+            response_mode?: ("strict_schema" | "json_object") | null;
+            /** Rule */
+            rule?: string | null;
             semantic?: components["schemas"]["SemanticDiagnostic"] | null;
+            /** Stage */
+            stage?: ("provider_transport" | "provider_http" | "provider_envelope" | "completion" | "json_decode" | "wire_schema" | "local_constraints" | "evidence" | "financial_semantics" | "rendering" | "response_contract" | "response_safety" | "candidate_selection") | null;
             /** Upstream Status */
             upstream_status?: number | null;
             usage?: components["schemas"]["BriefUsage"] | null;
+            /** Withheld Candidates */
+            withheld_candidates?: number | null;
         };
         /** BriefEvidence */
         BriefEvidence: {
@@ -658,6 +699,7 @@ export interface components {
         BriefResponse: {
             brief: components["schemas"]["FinancialBrief"];
             budget: components["schemas"]["BriefBudget"];
+            coverage: components["schemas"]["BriefCoverage"];
             /**
              * Document Evidence Reviewed
              * @default false
@@ -674,6 +716,8 @@ export interface components {
             /** Provider */
             provider: string;
             quota?: components["schemas"]["ProviderQuota"] | null;
+            /** Response Mode */
+            response_mode?: ("strict_schema" | "json_object") | null;
             usage: components["schemas"]["BriefUsage"] | null;
         };
         /** BriefSource */
@@ -713,6 +757,8 @@ export interface components {
             model: string | null;
             /** Provider */
             provider: string;
+            /** Response Mode */
+            response_mode?: ("strict_schema" | "json_object") | null;
         };
         /** BriefUsage */
         BriefUsage: {
@@ -863,6 +909,18 @@ export interface components {
              * @enum {string}
              */
             universe: "Listed" | "IPO";
+        };
+        /** DeterministicBrief */
+        DeterministicBrief: {
+            brief: components["schemas"]["FinancialBrief"];
+            coverage: components["schemas"]["BriefCoverage"];
+            evidence: components["schemas"]["BriefEvidence"];
+            /**
+             * Report Kind
+             * @default deterministic
+             * @constant
+             */
+            report_kind?: "deterministic";
         };
         /** DigitFrequency */
         DigitFrequency: {
@@ -1160,6 +1218,8 @@ export interface components {
             code?: string | null;
             /** Error Type */
             error_type?: string | null;
+            /** Failed Generation */
+            failed_generation?: ("invalid_json" | "json_object" | "non_object_json" | "too_large") | null;
             /** Message */
             message: string;
             /** Parameter */
@@ -1910,6 +1970,86 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+        };
+    };
+    deterministic_brief_api_cases__key__ai_brief_fallback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BriefRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeterministicBrief"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

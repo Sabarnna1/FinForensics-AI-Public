@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.brief_contracts import BriefEvidence
+from backend.brief_contracts import BriefEvidence, EvidenceFact
 from backend.brief_evidence import input_facts
 from backend.brief_service import BriefService
 from backend.main import create_app
@@ -104,10 +104,10 @@ def test_invalid_provider_output_is_rejected(tmp_path, variant):
             if variant == "bad-json":
                 return ProviderResult("{")
             if variant == "unknown-id":
-                brief["executive_summary"]["evidence_ids"] = ["not-a-supplied-id"]
+                brief["selected_ids"] = ["not-a-supplied-id"]
             else:
                 fact = next(item for item in input_facts(user) if item["status"] == "unavailable")
-                brief["key_concerns"] = [{"text": "This is adverse", "evidence_ids": [fact["id"]]}]
+                brief["selected_ids"] = [{"section": "key_concerns", "text": "This is adverse", "evidence_ids": [fact["id"]]}]
             return ProviderResult(json.dumps(brief))
 
     with TestClient(create_app(tmp_path / "bad.sqlite3", llm_settings=Settings(enabled=True, provider="mock"),
@@ -193,7 +193,10 @@ def test_service_rate_limit_cooldown_and_duplicate_admission():
         adapter.generate.side_effect = provider
         service = BriefService(Settings(enabled=True, provider="mock"), adapter)
         evidence = BriefEvidence(company="Synthetic", sector="Unknown", synthetic=True, basis="Standalone",
-                                 currency="INR", years=[2026], facts=[])
+                                 currency="INR", years=[2026], facts=[
+                                     EvidenceFact(id="FY2026.CFO", year=2026, label="CFO", value=1,
+                                                  status="observation", unit="crores")
+                                 ])
         loader = AsyncMock(return_value=evidence)
         task = asyncio.create_task(service.generate(False, loader))
         await entered.wait()

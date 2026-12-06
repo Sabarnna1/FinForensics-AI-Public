@@ -109,7 +109,7 @@ def test_close_threshold_keeps_visible_precision_and_engine_flag(evidence):
         validate_brief(json.dumps(brief("equal", [near.id])), evidence)
 
 
-def test_mock_transport_uses_semantic_schema_and_one_request(evidence):
+def test_mock_transport_cannot_assign_its_own_trend_or_citations(evidence):
     calls = []
     settings = Settings(enabled=True, api_key="offline-placeholder")
 
@@ -117,12 +117,14 @@ def test_mock_transport_uses_semantic_schema_and_one_request(evidence):
         calls.append(1)
         wire = json.loads(request.content)
         body = wire["messages"][1]["content"]
-        fields = wire["response_format"]["json_schema"]["schema"]["$defs"]["CitedFinding"]["properties"]
-        assert fields["text"] == {"type": "string"}
-        assert "The text field is an intent code" in wire["messages"][0]["content"]
-        assert fields["evidence_ids"]["items"]["enum"] == [row["id"] for row in input_facts(body)]
-        assert any(item[2] == "down" for item in json.loads(body)["trends"])
-        output = brief("up", ["FY2025.CFO", "FY2026.CFO"])
+        assert wire["response_format"]["json_schema"]["schema"]["required"] == ["selected_ids"]
+        facts = input_facts(body)
+        candidates = json.loads(body)["candidates"]
+        pair = ["FY2025.CFO", "FY2026.CFO"]
+        directions = [intent for _, section, intent, rows in candidates
+                      if section == "historical_trends" and [facts[index]["id"] for index in rows] == pair]
+        assert directions == ["down"]
+        output = {"selected_ids": [{"intent": "up", "evidence_ids": pair}]}
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(output)}}]})
 
     async def load():
@@ -132,5 +134,6 @@ def test_mock_transport_uses_semantic_schema_and_one_request(evidence):
     service = BriefService(settings, GroqProvider(settings, transport=httpx.MockTransport(handle)))
     with pytest.raises(BriefError) as caught:
         asyncio.run(service.generate(True, load))
-    assert caught.value.diagnostic.semantic.rule == "trend_mismatch"
+    assert caught.value.diagnostic.rule == "wrong_type"
+    assert caught.value.diagnostic.field_path == "$.selected_ids[0]"
     assert calls == [1]

@@ -16,6 +16,7 @@ from .brief_contracts import BriefDiagnostics, BriefStatus, BriefUsage, Financia
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 DEFAULT_MODEL = "openai/gpt-oss-20b"
+RESPONSE_MODES = {"strict_schema", "json_object"}
 
 
 class BriefError(Exception):
@@ -27,14 +28,24 @@ class BriefError(Exception):
         self.diagnostic = diagnostic
 
 
-def invalid_output(kind="invalid_structure", *, finish=None, quota=None, usage=None):
+def invalid_output(kind="invalid_structure", *, stage, rule, field_path=None, finish=None, quota=None, usage=None):
     messages = {
+        "invalid_envelope": "Groq returned an unreadable completion response.",
+        "missing_content": "Groq completed the request without returning usable brief content.",
+        "invalid_json": "Groq's brief content is not valid JSON.",
+        "local_constraints": "The brief did not meet the application's finding or citation limits.",
         "output_truncated": "Groq stopped at the completion limit. Try a shorter analysis range.",
         "invalid_citation": "The generated brief cited unsupported evidence or used a citation in the wrong section.",
-        "provider_refusal": "Groq did not complete the brief.",
+        "provider_refusal": "Groq declined to provide a brief.",
+        "unexpected_completion": "Groq ended generation without a normal completion.",
+        "rendering_failed": "The application could not render a validated financial finding.",
+        "response_contract": "The application could not assemble a valid financial brief response.",
+        "unsafe_response": "The provider response contained material that cannot be displayed.",
+        "invalid_selection": "Groq selected an invalid finding candidate. Hosted findings were withheld.",
     }
     return BriefError(502, "invalid_brief", messages.get(kind, "Groq returned an invalid structured brief."),
-                      diagnostic=BriefDiagnostics(kind=kind, finish_reason=finish, quota=quota, usage=usage))
+                      diagnostic=BriefDiagnostics(kind=kind, stage=stage, rule=rule, field_path=field_path,
+                                                  finish_reason=finish, quota=quota, usage=usage))
 
 
 @dataclass(frozen=True)
@@ -49,6 +60,7 @@ class Settings:
     retries: int = 1
     groq_request_tokens: int = 7000
     groq_tokens_per_minute: int = 8000
+    response_mode: str = "strict_schema"
 
     @property
     def request_target(self):
@@ -78,6 +90,7 @@ class Settings:
             retries=bounded("LLM_MAX_RETRIES", 1, 0, 2),
             groq_request_tokens=bounded("GROQ_MAX_REQUEST_TOKENS", 7000, 1500, 100000),
             groq_tokens_per_minute=bounded("GROQ_TOKENS_PER_MINUTE", 8000, 1500, 1000000),
+            response_mode=os.getenv("GROQ_RESPONSE_MODE", "strict_schema").strip().lower(),
         )
 
     def status(self):
@@ -88,16 +101,19 @@ class Settings:
             not self.api_key or self.api_key not in self.model
         )
         model = "offline-mock" if provider == "mock" else self.model if provider == "groq" and valid_model else None
+        mode = self.response_mode if provider == "groq" and self.response_mode in RESPONSE_MODES else None
         valid_key = bool(re.fullmatch(r"[!-~]+", self.api_key))
-        configured = self.enabled and (provider == "mock" or bool(provider == "groq" and valid_key and model))
+        configured = self.enabled and (provider == "mock" or bool(provider == "groq" and valid_key and model and mode))
         if not self.enabled:
             message = "AI interpretation is disabled."
+        elif provider == "groq" and mode is None:
+            message = "Set GROQ_RESPONSE_MODE to strict_schema or json_object."
         elif not configured:
             message = "Set a supported provider, model and server credentials where required."
         else:
             message = "Offline mock ready." if provider == "mock" else "Groq is configured. Connectivity and quota are checked on generation."
         return BriefStatus(enabled=self.enabled, configured=configured, provider=provider, model=model,
-                           hosted=provider == "groq", message=message)
+                           hosted=provider == "groq", message=message, response_mode=mode)
 
 
 @dataclass
@@ -105,35 +121,41 @@ class ProviderResult:
     text: str
     usage: BriefUsage | None = None
     quota: ProviderQuota | None = None
+    finish_reason: str | None = None
+    upstream_status: int | None = None
 
 
 class AnalystBriefProvider(Protocol):
     async def generate(self, system: str, user: str) -> ProviderResult: ...
 
 
-def wire_schema(user=None):
-    # Keep the v3 Groq response shape independent of API DTOs and local semantic validation.
-    citation = {"type": "string"}
-    if user is not None:
-        from .brief_evidence import input_facts
-
-        try:
-            ids = list(dict.fromkeys(row["id"] for row in input_facts(user)))
-        except (ValueError, KeyError, TypeError):
-            ids = []
-        if ids:
-            citation["enum"] = ids
-    finding_ref = {"$ref": "#/$defs/CitedFinding"}
-    sections = {name: finding_ref if name == "executive_summary" else {"items": finding_ref, "type": "array"}
-                for name in FinancialBrief.model_fields}
+def wire_schema():
     return {
-        "$defs": {"CitedFinding": {
-            "additionalProperties": False,
-            "properties": {"text": {"type": "string"}, "evidence_ids": {"items": citation, "type": "array"}},
-            "required": ["text", "evidence_ids"], "type": "object",
-        }},
-        "additionalProperties": False, "properties": sections, "required": list(sections), "type": "object",
+        "type": "object", "additionalProperties": False, "required": ["selected_ids"],
+        "properties": {"selected_ids": {"type": "array", "items": {"type": "string"}}},
     }
+
+
+def strict_format(name, schema):
+    return {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
+
+
+def response_format(mode):
+    if mode == "strict_schema":
+        return strict_format("financial_candidate_selection", wire_schema())
+    if mode == "json_object":
+        return {"type": "json_object"}
+    raise ValueError("Unsupported Groq response mode.")
+
+
+def completion_payload(settings, system, user, format_):
+    payload = {
+        "model": settings.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "max_completion_tokens": settings.completion_limit, "response_format": format_,
+    }
+    if settings.model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}:
+        payload["reasoning_effort"] = "low"
+    return payload
 
 
 def retry_seconds(value):
@@ -187,6 +209,46 @@ def parse_usage(data):
                       reasoning_tokens=tokens(usage.get("completion_tokens_details"), "reasoning_tokens"))
 
 
+def parse_completion(body, quota):
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError):
+        raise invalid_output("invalid_envelope", stage="provider_envelope", rule="invalid_json",
+                             field_path="$", quota=quota) from None
+
+    choices = data.get("choices") if isinstance(data, dict) else None
+    usage = parse_usage(data) if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise invalid_output("invalid_envelope", stage="provider_envelope", rule="missing_choice",
+                             field_path="$.choices[0]", quota=quota, usage=usage)
+
+    choice = choices[0]
+    finish = choice.get("finish_reason")
+    message = choice.get("message")
+    safe_finish = finish if finish in ("stop", "length", "content_filter", "tool_calls", "function_call") else "unknown"
+    metadata = {"finish": safe_finish, "quota": quota, "usage": usage}
+    if finish == "length":
+        raise invalid_output("output_truncated", stage="completion", rule="completion_limit",
+                             field_path="$.choices[0].finish_reason", **metadata)
+    if finish == "content_filter" or (isinstance(message, dict) and message.get("refusal")):
+        raise invalid_output("provider_refusal", stage="completion", rule="provider_refusal", **metadata)
+    if finish != "stop":
+        raise invalid_output("unexpected_completion", stage="completion", rule="unexpected_finish_reason",
+                             field_path="$.choices[0].finish_reason", **metadata)
+    if not isinstance(message, dict):
+        raise invalid_output("invalid_envelope", stage="provider_envelope", rule="invalid_message",
+                             field_path="$.choices[0].message", **metadata)
+
+    content = message.get("content")
+    if content is None or isinstance(content, str) and not content.strip():
+        raise invalid_output("missing_content", stage="provider_envelope", rule="missing_content",
+                             field_path="$.choices[0].message.content", **metadata)
+    if not isinstance(content, str):
+        raise invalid_output("invalid_envelope", stage="provider_envelope", rule="invalid_content_type",
+                             field_path="$.choices[0].message.content", **metadata)
+    return ProviderResult(content, usage, quota, finish)
+
+
 async def read_provider_error(response):
     """Read bounded error metadata in memory. The returned values are untrusted."""
     body = bytearray()
@@ -198,11 +260,27 @@ async def read_provider_error(response):
         document = json.loads(body)
         error = document.get("error") if isinstance(document, dict) else None
         if isinstance(error, dict):
-            return {field: error[field] for field in ("code", "message", "type", "param")
-                    if isinstance(error.get(field), str)}
+            details = {field: error[field] for field in ("code", "message", "type", "param")
+                       if isinstance(error.get(field), str)}
+            details["usage"] = parse_usage(document)
+            fragment = error.get("failed_generation", document.get("failed_generation"))
+            if fragment is not None:
+                details["failed_generation"] = failed_generation_shape(fragment)
+            return details
     except (ValueError, RecursionError):
         pass
     return {}
+
+
+def failed_generation_shape(fragment):
+    if isinstance(fragment, str):
+        if len(fragment) > 16_384:
+            return "too_large"
+        try:
+            fragment = json.loads(fragment)
+        except (ValueError, RecursionError):
+            return "invalid_json"
+    return "json_object" if isinstance(fragment, dict) else "non_object_json"
 
 
 def error_markers(error):
@@ -222,7 +300,8 @@ def bad_request_detail(error):
     error_type = error.get("type", "").lower()
     parameter = error.get("param", "")
     schema_keys = {"type", "json_schema", "name", "strict", "schema", "$defs", "CitedFinding", "properties",
-                   "required", "additionalProperties", "items", "text", "evidence_ids", "enum", *FinancialBrief.model_fields}
+                   "required", "additionalProperties", "items", "text", "evidence_ids", "enum", "selected_ids",
+                   *FinancialBrief.model_fields}
     parts = parameter.split(".")
     if parameter not in {"response_format", "model", "reasoning_effort", "max_completion_tokens", "messages"} and not (
         1 < len(parts) <= 14 and parts[0] == "response_format" and set(parts[1:]) <= schema_keys
@@ -248,7 +327,7 @@ def bad_request_detail(error):
     return kind, ProviderRejection(
         code=code if code in known_codes else None,
         error_type=error_type if error_type in {"invalid_request_error", "invalid_request", "bad_request"} else None,
-        parameter=parameter or None, message=message,
+        parameter=parameter or None, message=message, failed_generation=error.get("failed_generation"),
     )
 
 
@@ -258,16 +337,11 @@ class GroqProvider:
         self.transport = transport
 
     async def generate(self, system, user):
+        payload = completion_payload(self.settings, system, user, response_format(self.settings.response_mode))
+        return await self.complete(payload)
+
+    async def complete(self, payload):
         settings = self.settings
-        payload = {
-            "model": settings.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "max_completion_tokens": settings.completion_limit,
-            "response_format": {"type": "json_schema", "json_schema": {
-                "name": "financial_brief", "strict": True, "schema": wire_schema(user),
-            }},
-        }
-        if settings.model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}:
-            payload["reasoning_effort"] = "low"
         async with httpx.AsyncClient(timeout=settings.timeout, trust_env=False, transport=self.transport,
                                     follow_redirects=False, headers={"Authorization": f"Bearer {settings.api_key}"}) as client:
             for attempt in range(settings.retries + 1):
@@ -276,12 +350,18 @@ class GroqProvider:
                         return await self._request(client, payload)
                 except (httpx.ConnectError, httpx.ConnectTimeout):
                     if attempt == settings.retries:
-                        raise BriefError(503, "provider_unreachable", "Could not connect to Groq.") from None
+                        raise BriefError(503, "provider_unreachable", "Could not connect to Groq.",
+                                         diagnostic=BriefDiagnostics(kind="provider_unreachable", stage="provider_transport",
+                                                                     rule="connection_failed")) from None
                     await asyncio.sleep(0.25 * 2**attempt)
                 except (TimeoutError, httpx.TimeoutException):
-                    raise BriefError(504, "provider_timeout", "Groq timed out. Try again when ready.") from None
+                    raise BriefError(504, "provider_timeout", "Groq timed out. Try again when ready.",
+                                     diagnostic=BriefDiagnostics(kind="provider_timeout", stage="provider_transport",
+                                                                 rule="timeout")) from None
                 except httpx.HTTPError:
-                    raise BriefError(503, "provider_unreachable", "Communication with Groq failed.") from None
+                    raise BriefError(503, "provider_unreachable", "Communication with Groq failed.",
+                                     diagnostic=BriefDiagnostics(kind="provider_unreachable", stage="provider_transport",
+                                                                 rule="communication_failed")) from None
 
     async def _request(self, client, payload):
         async with client.stream("POST", GROQ_URL, json=payload) as response:
@@ -290,7 +370,8 @@ class GroqProvider:
             if response.status_code == 429:
                 waits = [quota.retry_after] if quota else []
                 kind = "upstream_quota_unknown"
-                marker = error_markers(await read_provider_error(response))
+                error = await read_provider_error(response)
+                marker = error_markers(error)
                 categories = (
                     (r"\b(?:tpd|tokens per day)\b", "upstream_daily_token_limit"),
                     (r"\b(?:rpd|requests per day)\b", "upstream_daily_request_limit"),
@@ -318,65 +399,46 @@ class GroqProvider:
                 }
                 raise BriefError(429, "provider_rate_limit",
                                  explanations.get(kind, "Groq returned HTTP 429 without identifying the exhausted quota."),
-                                 wait, diagnostic=BriefDiagnostics(kind=kind, upstream_status=429, quota=quota))
+                                 wait, diagnostic=BriefDiagnostics(kind=kind, stage="provider_http", upstream_status=429,
+                                                                   quota=quota, usage=error.get("usage")))
             if status in {401, 403}:
                 raise BriefError(503, "provider_auth", "Groq rejected the credentials or model permissions.",
-                                 diagnostic=BriefDiagnostics(kind="provider_auth", upstream_status=status, quota=quota))
+                                 diagnostic=BriefDiagnostics(kind="provider_auth", stage="provider_http", upstream_status=status, quota=quota))
             if status in {400, 413}:
-                kind, detail = bad_request_detail(await read_provider_error(response))
+                error = await read_provider_error(response)
+                kind, detail = bad_request_detail(error)
                 if status == 413 or kind == "provider_request_too_large":
                     raise BriefError(422, "provider_request_too_large", "Groq rejected the request size. Select fewer fiscal years or lower the request target.",
-                                     diagnostic=BriefDiagnostics(kind="provider_request_too_large", upstream_status=status,
-                                                                 quota=quota, provider_error=detail if status == 400 else None))
+                                     diagnostic=BriefDiagnostics(kind="provider_request_too_large", stage="provider_http", upstream_status=status,
+                                                                 quota=quota, usage=error.get("usage"),
+                                                                 provider_error=detail if status == 400 else None))
                 raise BriefError(502, kind, detail.message,
-                                 diagnostic=BriefDiagnostics(kind=kind, upstream_status=status, quota=quota, provider_error=detail))
+                                 diagnostic=BriefDiagnostics(kind=kind, stage="provider_http", upstream_status=status,
+                                                             quota=quota, usage=error.get("usage"), provider_error=detail))
             if not response.is_success:
                 raise BriefError(503, "provider_rejected", "Groq rejected the request. Check that the configured model supports strict structured output.",
-                                 diagnostic=BriefDiagnostics(kind="provider_rejected", upstream_status=status, quota=quota))
+                                 diagnostic=BriefDiagnostics(kind="provider_rejected", stage="provider_http",
+                                                             upstream_status=status, quota=quota))
             body = bytearray()
             async for chunk in response.aiter_bytes():
                 if len(body) + len(chunk) > 256_000:
-                    raise invalid_output(quota=quota)
+                    error = invalid_output("invalid_envelope", stage="provider_envelope", rule="response_body_too_large", quota=quota)
+                    error.diagnostic.upstream_status = status
+                    raise error
                 body.extend(chunk)
         try:
-            data = json.loads(body)
-            usage = parse_usage(data)
-            choice = data["choices"][0]
-            message = choice["message"]
-            finish = choice["finish_reason"]
-            if finish == "length":
-                raise invalid_output("output_truncated", finish="length", quota=quota, usage=usage)
-            if finish != "stop" or message.get("refusal"):
-                safe_finish = finish if finish in ("stop", "content_filter", "tool_calls") else "unknown"
-                raise invalid_output("provider_refusal", finish=safe_finish, quota=quota, usage=usage)
-            if not isinstance(message.get("content"), str):
-                raise invalid_output(finish="stop", quota=quota, usage=usage)
-            return ProviderResult(message["content"], usage, quota)
-        except (ValueError, TypeError, KeyError, IndexError, AttributeError):
-            raise invalid_output(quota=quota) from None
+            result = parse_completion(body, quota)
+        except BriefError as exc:
+            exc.diagnostic.upstream_status = status
+            raise
+        result.upstream_status = status
+        return result
 
 
 class MockProvider:
     async def generate(self, system, user):
-        from .brief_evidence import input_facts
-
-        facts = input_facts(user)
-        anchor = facts[0]["id"]
-        semantic = json.loads(user).get("semantic") == 1
-
-        def matching(status, text):
-            return [{"text": text, "evidence_ids": [item["id"]]} for item in
-                    [item for item in facts if item["status"] == status][:2]]
-
-        return ProviderResult(json.dumps({
-            "executive_summary": {"text": "review" if semantic else "Offline mock. Inspect the cited deterministic evidence before reaching a conclusion.",
-                                  "evidence_ids": [anchor]},
-            "key_concerns": matching("flagged", "review" if semantic else "Review this deterministic screening flag in the underlying filing."),
-            "favourable_observations": matching("favourable", "favourable_context" if semantic else "A potentially favourable observation depends on the reported context."),
-            "historical_trends": [], "earnings_quality": [], "financial_distress": [], "alternative_explanations": [],
-            "data_limitations": matching("unavailable", "unavailable" if semantic else "This calculation is unavailable for the selected inputs."),
-            "investigation_questions": [{"text": "review" if semantic else "Which filing disclosures explain the cited result?", "evidence_ids": [anchor]}],
-        }))
+        candidates = json.loads(user)["candidates"]
+        return ProviderResult(json.dumps({"selected_ids": [row[0] for row in candidates[:2]]}))
 
 
 def create_provider(settings):

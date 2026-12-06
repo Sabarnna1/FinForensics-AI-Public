@@ -16,7 +16,7 @@ flowchart LR
     V --> U
 ```
 
-`backend/providers.py` defines the asynchronous `AnalystBriefProvider` protocol, settings, factory, Groq adapter and offline mock. The Groq adapter calls the fixed HTTPS Chat Completions endpoint from the backend with httpx. It disables redirects and ambient proxy configuration, sets a completion limit and requests strict JSON Schema output. The default is **`openai/gpt-oss-20b`**, a production-listed model that supports strict structured output and low reasoning effort. A custom Groq model must support strict output on the configured account. Check the account's limits before repeated use. The application performs no billing upgrade or provider fallback. [Groq models](https://console.groq.com/docs/models) · [Structured outputs](https://console.groq.com/docs/structured-outputs) · [Rate limits](https://console.groq.com/docs/rate-limits)
+`backend/providers.py` defines the asynchronous `AnalystBriefProvider` protocol, settings, factory, Groq adapter and offline mock. The Groq adapter calls the fixed HTTPS Chat Completions endpoint from the backend with httpx. It disables redirects and ambient proxy configuration and sets a completion limit. The default model is **`openai/gpt-oss-20b`**. Select compact strict JSON Schema or JSON Object Mode explicitly with `GROQ_RESPONSE_MODE`. Both feed the same local candidate-selection validator. The application performs no billing upgrade or automatic mode fallback. [Groq model card](https://console.groq.com/docs/model/openai/gpt-oss-20b) · [Structured outputs](https://console.groq.com/docs/structured-outputs) · [Rate limits](https://console.groq.com/docs/rate-limits)
 
 Hosted inference sends the request to Groq infrastructure. The mock uses local deterministic fixtures and no network. A future local Ollama provider could implement the same asynchronous protocol and factory branch, translate the prompt and schema to a local server request, and return `ProviderResult`.
 
@@ -37,6 +37,7 @@ The response validator requires Pydantic structure and exact evidence references
 | `GET /api/ai/status` | Reports whether the feature is enabled and configured locally. It sends no request to Groq. |
 | `POST /api/cases/{key}/ai-brief/budget` | Estimates and compacts the selected evidence locally. Returns the prompt, schema and completion allowances and whether the request fits. This action sends no provider request. |
 | `POST /api/cases/{key}/ai-brief` | Accepts `synthetic`, `series`, `start`, `end` and a strict boolean `consent`. Returns the brief, local evidence, provider, model, prompt version, duration and usage when reported. |
+| `POST /api/cases/{key}/ai-brief/fallback` | Builds a separately labelled deterministic report for the same scope with no hosted call. |
 
 The dashboard requests generation only when the user presses **Generate AI Analysis**. A hosted request requires explicit consent in the panel and on the server. A process-local gate rejects simultaneous generation, and a rolling 60-second allowance reserves estimated input plus the effective completion budget. Resets and reservations affect this API process only. Other applications or users in the Groq organization can consume the same provider quota. The panel disables generation during a confirmed cooldown and lets the analyst narrow the starting year.
 
@@ -44,7 +45,7 @@ An upstream 429 returns `provider_rate_limit` and safe parsed quota metadata. A 
 
 Briefs, budget estimates and token usage are returned with `Cache-Control: no-store`. The app holds them in the panel for its current scope. The output allowance becomes the actual `max_completion_tokens` sent to Groq. GPT-OSS counts use a locally cached `o200k_harmony` tokenizer for text, plus structured-schema tokens and a framing allowance. Groq's internal framing is unknown, so the input total remains an estimate. With an unavailable tokenizer or another model, the app uses a conservative UTF-8 byte bound that can reject requests fitting the provider tokenizer. The explicit tokenizer preparation command downloads only the public vocabulary. [OpenAI reference tokenizer](https://github.com/openai/gpt-oss/blob/main/gpt_oss/tokenizer.py)
 
-The provider reports prompt, completion and total usage when available. Reasoning tokens are shown when returned, including on a truncated response. The diagnostics distinguish `finish_reason=length`, invalid structure, unsupported or omitted evidence references, refusals, authentication or model permission errors, upstream size failures, connection failures and timeouts. The model still uses strict JSON Schema with required fields and no extra object properties. Local Pydantic and citation validation remain authoritative.
+The provider reports prompt, completion and total usage when available. Reasoning tokens are shown when returned, including on a truncated response. Diagnostics distinguish `finish_reason=length`, invalid structure, rejected candidates, refusals, authentication or model permission errors, upstream size failures, connection failures and timeouts. The default wire mode sends a strict selection schema. Both modes use Pydantic and exact membership in the local, evidence-bound candidate registry.
 
 ## Measured Adani request
 
@@ -114,6 +115,76 @@ These are local tokenizer estimates from an intercepted request using the saved 
 
 All 157 Python tests passed, including 11 new compatibility and diagnostics cases. API contract generation and drift checks, TypeScript, the Python dependency check and production build passed. The isolated Chrome desktop and mobile workflows verified the sanitized error panel and no automatic resubmission.
 
+### Phase 2.0.1B.1 structured brief validation and diagnostic evidence
+
+The manual FY2025–2026 run showed `stop` and quota headers with “Groq returned an invalid structured brief.” In the previous code, that combination could come from an absent or non-string `choices[0].message.content` or a failed `FinancialBrief.model_validate_json()` call. The latter grouped invalid JSON, wrong types, missing fields and locally invalid lengths. An unsupported intent in an otherwise well-formed finding reached the semantic validator and produced a different error. The original rejected content is unavailable, so its exact failure remains unverified. A normal finish and remaining quota establish neither the content shape nor financial validity.
+
+An isolated copy of the saved consolidated INR case reproduced the reported 3,872 input estimate and 58 canonical citation IDs. Intercepted completions reproduced the identical old error with missing content, malformed finding JSON, missing required sections and too many findings. The revised path distinguished each case. It also rejected a reversed CFO direction and accepted a mocked brief with the correct CFO and working-capital directions, DSRI, TATA and CFO/PAT comparisons, and an unavailable observation. Each fixture made one intercepted request. Only aggregate measurements and sanitized diagnostics were recorded.
+
+The strict provider schema still uses the compatibility hotfix's required, closed objects, one executive-summary object, arrays for all other sections and an enum of the exact transmitted citation IDs. The wire accepts any string for `text` and does not express the application's finding or citation counts. The `financial-brief-v4.1` prompt lists the same 16 intent codes the local validator uses, requires all sections, specifies empty arrays for unsupported sections and makes the local list limits explicit. The code still validates distinct visible citations, same-metric comparable trends, exact single-metric thresholds, and compatible evidence categories. Displayed sentences are deterministically rendered and checked against the API response contract after rendering. [Groq strict structured outputs](https://console.groq.com/docs/structured-outputs)
+
+| Rejection | Diagnostic stage | Example rule or field |
+| --- | --- | --- |
+| HTTP error or connection failure | `provider_http` or `provider_transport` | HTTP status and allowlisted provider code, or `timeout` |
+| Malformed outer response or missing content | `provider_envelope` | `missing_content` at `$.choices[0].message.content` |
+| Truncation, refusal or unexpected finish | `completion` | `completion_limit` or `unexpected_finish_reason` |
+| Invalid JSON inside the completed message | `json_decode` | `invalid_json` |
+| Missing or extra field, null or wrong type | `wire_schema` | `missing_required_field` at `$.executive_summary.evidence_ids` |
+| Findings or citation count outside the local contract | `local_constraints` | `too_many_items` |
+| Unknown, omitted or duplicate citation | `evidence` | `unknown_id`, `id_not_transmitted` or `duplicate_id` |
+| Intent or financial claim rejected | `financial_semantics` | `unsupported_intent`, `incompatible_evidence`, `trend_mismatch` or `threshold_mismatch` |
+| Local rendering or response validation fails | `rendering` or `response_contract` | `rendering_failed` or `text_too_long` |
+
+The API sends stage, rule and a field path containing only known field names and indices. It preserves available completion, budget, usage and quota metadata. Unknown properties are redacted. The panel displays the stage with the existing citation and financial-claim details. These diagnostics omit raw provider text and validation inputs. Rejected completions are withheld without automatic resubmission.
+
+| Consolidated INR scope | Evidence retained | Schema tokens | Estimated input before → after | Combined after |
+| --- | ---: | ---: | ---: | ---: |
+| FY2025–2026 | 58/58 | 740 | 3,872 → 3,978 | 5,478 |
+| FY2024–2026 | 85/85 | 946 | 4,760 → 4,866 | 6,366 |
+
+The local GPT-OSS estimate adds 106 prompt tokens to both scopes. The 7,000-token request target, 1,500 completion allowance, schema overhead and evidence are unchanged. The production database and sidecar state matched the baseline. All transport requests in the replay were intercepted.
+
+**Evidence Pack verification.** The focused response, compatibility and semantic suite passed 49 tests. The full `.venv\Scripts\python.exe -m pytest -q` run passed 182 tests, including 25 new cases, with one Starlette TestClient deprecation warning. `npm run api:generate`, `npm run api:check`, `npm test`, `npm run build` and `.venv\Scripts\python.exe -m pip check` passed. `npm run test:e2e` passed in headless Chrome using loopback services, a disposable database and the offline provider. The desktop test verified the new diagnostic, retained metadata and one request per attempt. The suite also covered workbook and revision flows and the 390px mobile layout. The saved-scope replay used a disposable copy and intercepted HTTPS transport. There was no live inference or deployed test. [Backend regressions](../tests/test_ai_response_validation.py) · [Browser workflow](../scripts/browser_workflows.mjs)
+
+**Manual acceptance.** Restart both local services with the commands below. Choose the saved Adani case, Consolidated INR and AI evidence from FY2025 through FY2026. Check the local budget estimate. When the quota window allows and you consent to sending that scope, generate once. A pass requires a rendered brief, exact inspectable citations and agreement with the deterministic values for any financial claims displayed. Record usage, quota and a sanitized result for the Evidence Pack. If rejected, retain the stage, rule, field path and finish reason for investigation. Hosted acceptance remains a gate for Phase 2.0.2.
+
+### Phase 2.0.1B.2 candidate selection and hosted diagnostics
+
+- **Adani.** The reported HTTP 400 with `json_validate_failed` occurred upstream during response generation. The intercepted B.1 request used `openai/gpt-oss-20b`, `max_completion_tokens=1500`, `reasoning_effort=low` and `strict:true`. Both objects were closed with all fields required. The report schema had nine sections, eight arrays, one shared definition and 58 dynamic citation enum values. httpx sent one non-streaming JSON completion request. The code omitted tool, stream and reasoning-output fields. The recoverable earlier v3 strict schema has the same report layout and citation enum mechanism. V4 added semantic facts and more instructions. B.1 preserved the wire shape. Git contains the later compatibility hotfix and a README commit. The exact earlier hosted body is unavailable.
+- **Infosys.** The 92-record response completed with `stop`, then application evidence validation rejected the first concern. The specific cited IDs or failing evidence rule are unavailable. Actual input exceeded the estimate by 264 tokens (5,335 versus 5,071). Actual total was 5,606 versus the 6,571 combined reservation. A second, shorter 4,762-token request exceeded both the remaining 2,509-token provider window and the 2,394-token maximum local headroom after reconciling usage. Provider reset and local cooldown diagnostics remain separate from evidence validation. One rejection and one blocked request cannot establish a failure rate.
+
+Groq documents both output modes for GPT-OSS 20B, a strict schema subset supporting required closed objects and arrays, and low reasoning effort. GPT-OSS uses a separate reasoning field by default and does not support `reasoning_format`. The new modes leave the reasoning settings and completion allowance in place. A provider generation failure does not establish which schema feature, reasoning behavior or completion limit contributed. [Structured output requirements](https://console.groq.com/docs/structured-outputs) · [Chat API reference](https://console.groq.com/docs/api-reference) · [GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) · [Reasoning reference](https://console.groq.com/docs/reasoning)
+
+Python builds each candidate with its report section, intent and exact citations in the current evidence scope, applying the existing threshold and trend guards before rendering. The hosted reply has one field, `selected_ids`, with an ordered list of opaque request-scoped IDs. The strict schema has no per-company enums or nested report structure. JSON Object Mode uses the same local validation. Duplicate, unknown and out-of-scope choices withhold the entire hosted selection. Partial hosted acceptance remains disabled. The report puts valid selections first and retains the other prevalidated findings, marking sections with rule-based additions. The application supplies the summary, investigation questions, hypotheses and limitations from deterministic evidence. Analysts can explicitly request the deterministic report after a hosted failure. The provider diagnostic remains visible.
+
+Local admission reserves the estimated input plus the completion allowance before dispatch. When trustworthy usage arrives, including on a rejected completion where reported, the local reservation is reconciled. Missing usage keeps the conservative estimate. Provider quota headers and reset times still govern independently. The longer active window controls a combined cooldown. There is no automatic resubmission or response-mode switch.
+
+| Scope | Kept | Prior estimated input | Compact strict input / combined | JSON Object input / combined |
+| --- | ---: | ---: | ---: | ---: |
+| Adani FY2025–FY2026 | 58/58 | 3,978 | 3,337 / 4,837 | 3,305 / 4,805 |
+| Infosys FY2024–FY2026 | 92/92 | 5,071 | 4,150 / 5,650 | 4,118 / 5,618 |
+| Infosys FY2026 | 34/34 | 3,262 | 2,749 / 4,249 | 2,717 / 4,217 |
+
+The strict schema contributes 32 tokens under the local tokenizer, down from 740 for the two-year Adani report. The JSON Object request sends no schema. These figures use disposable copies of the saved cases and intercepted transport, with no additional evidence compaction. Both modes also replayed successfully over one-, two- and three-year scopes for these cases. The smaller schema and selections are measurable. Their effect on hosted reliability remains open.
+
+**Offline verification.** All 197 backend tests passed, including 101 focused AI tests. The 22 candidate and compatibility tests passed again after matching the legacy probe's serialization to the B.1 request. Dependency checks, OpenAPI generation and drift checks, TypeScript, the build and headless Chrome passed. The browser exercised withheld selections, the explicitly requested deterministic report and absence of automatic resubmission. The old schema replay reproduced both supplied estimates, 3,978 and 5,071. Production database and research fingerprints matched. Hosted probes were prepared and dry-run only. [Candidate tests](../tests/test_ai_candidates.py) · [Browser workflow](../scripts/browser_workflows.mjs)
+
+**Controlled synthetic probes.** Run the command from the repository root after explicit authorization. A run without the flag prints the local plan. The hosted suite uses the configured model, built-in synthetic facts and at most four one-shot requests. It compares minimal strict, compact strict, the captured B.1 report contract and JSON Object Mode if compact strict fails. The synthetic completion cap is the lower of 768 and the configured limit. The suite stops on insufficient reported or locally reserved quota. Its JSON lines contain only format, token, timing and sanitized validation metadata. A provider's rejected fragment is inspected in memory for JSON shape and then discarded.
+
+```cmd
+.venv\Scripts\python.exe -m scripts.probe_groq --allow-hosted-synthetic
+```
+
+**Genuine acceptance.** Use `strict_schema` initially. If the authorized probe supports JSON Object Mode and compact strict still fails, set `GROQ_RESPONSE_MODE=json_object` explicitly and restart FastAPI. Open the AI panel for Adani Consolidated INR FY2025–FY2026, check the mode and budget, wait for token headroom, consent and generate once. Verify the ranking, original citations and signed trends and threshold comparisons. Repeat with the failing Infosys scope before closing hosted acceptance. A deterministic report or a successful synthetic probe alone cannot close this gate.
+
+### Codex Evidence Pack checkpoint
+
+The checkpoint diff from `9b2d6a5` includes compact candidate selection, strict schema and explicit JSON Object Mode, local evidence and claim checks, response-stage diagnostics, token reservation reconciliation, and a user-requested deterministic report. The synthetic probe distinguishes the legacy wire shape from the compact alternatives. The financial engine and storage schema retain their previous behavior. [Technical handover](../TECHNICAL_HANDOVER.md#12-ai-financial-interpretation)
+
+The checkpoint rerun passed **197 Python tests** with one Starlette TestClient deprecation warning. `npm run api:check`, `npm test`, `npm run build`, the Python dependency check and `npm run test:e2e` passed. The browser suite used a disposable database and the offline provider. It verified that rejected selections are withheld, diagnostics remain visible and the deterministic report requires a separate action. The database and original local reference fingerprints matched the starting snapshot.
+
+The project owner reported that the latest manual hosted Groq generation succeeded. The exact mode, scope and claim-by-claim review were not supplied for this checkpoint. Full hosted acceptance still requires recording the mode and tested scopes, verifying the displayed claims and their citations, and checking quota and failure behavior on representative cases, including the earlier Adani and Infosys scopes. The checkpoint is a stable source baseline. Phase 2.0.2 remains gated on that hosted acceptance.
+
 ## Windows CMD configuration
 
 Create the ignored server environment file if absent. Revoke any credential previously pasted into a conversation and create its replacement in Groq's API Keys console. Put only the replacement in the local file using an editor so the key stays out of console history. [Groq setup guide](https://console.groq.com/docs/quickstart)
@@ -143,6 +214,7 @@ GROQ_TOKENS_PER_MINUTE=8000
 | `LLM_PROVIDER` | `groq` | `groq` or `mock` |
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | Blank uses the default |
 | `LLM_MAX_INPUT_TOKENS` | `5500` in the example | Configured maximum input estimate. The Groq combined limit also applies if an older environment uses 24,000. |
+| `GROQ_RESPONSE_MODE` | `strict_schema` | Compact strict schema. Set `json_object` for an explicit, validated alternative. |
 | `LLM_MAX_OUTPUT_TOKENS` | `1500` | Requested completion ceiling. Groq uses at most one third of the effective request target, leaving room for evidence. |
 | `GROQ_MAX_REQUEST_TOKENS` | `7000` | Combined estimate, including system prompt, evidence, schema, framing and completion |
 | `GROQ_TOKENS_PER_MINUTE` | `8000` | Local rolling reservation allowance. Match this to the applicable Groq account limit. |

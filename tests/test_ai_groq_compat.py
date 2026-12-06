@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 
 from backend.brief_contracts import FinancialBrief
 from backend.main import create_app
-from backend.providers import BriefError, GroqProvider, Settings, wire_schema
+from backend.providers import BriefError, GroqProvider, Settings, completion_payload, strict_format, wire_schema
+from scripts.probe_groq import legacy_wire_schema
 
 
 def previous_v3_schema(ids):
@@ -25,7 +26,7 @@ def previous_v3_schema(ids):
 
 
 @pytest.mark.parametrize("count", [1, 58, 85])
-def test_actual_groq_wire_matches_working_schema_recursively(count):
+def test_legacy_probe_uses_the_previous_groq_wire_shape_recursively(count):
     ids = [f"FY2026.CHECK.{index}" for index in range(1, count + 1)]
     user = json.dumps({"semantic": 1, "columns": ["id", "value"], "facts": [[id_, None] for id_ in ids]})
 
@@ -38,7 +39,7 @@ def test_actual_groq_wire_matches_working_schema_recursively(count):
         spec = response_format["json_schema"]
         assert spec["strict"] is True and spec["name"] == "financial_brief"
         schema = spec["schema"]
-        assert schema == wire_schema(user) == previous_v3_schema(ids)
+        assert schema == legacy_wire_schema(user) == previous_v3_schema(ids)
 
         def walk(node, *, root=False):
             if "$ref" in node:
@@ -68,8 +69,31 @@ def test_actual_groq_wire_matches_working_schema_recursively(count):
         walk(schema, root=True)
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
 
-    provider = GroqProvider(Settings(), transport=httpx.MockTransport(handle))
-    asyncio.run(provider.generate("system", user))
+    settings = Settings()
+    provider = GroqProvider(settings, transport=httpx.MockTransport(handle))
+    payload = completion_payload(settings, "system", user, strict_format("financial_brief", legacy_wire_schema(user)))
+    asyncio.run(provider.complete(payload))
+
+
+@pytest.mark.parametrize("mode", ["strict_schema", "json_object"])
+def test_production_wire_contract_is_fixed_and_compact(mode):
+    def handle(request):
+        body = json.loads(request.content)
+        assert set(body) == {"model", "messages", "reasoning_effort", "max_completion_tokens", "response_format"}
+        assert body["model"] == "openai/gpt-oss-20b" and body["reasoning_effort"] == "low"
+        assert body["max_completion_tokens"] == 1500
+        fmt = body["response_format"]
+        if mode == "json_object":
+            assert fmt == {"type": "json_object"}
+        else:
+            assert fmt == strict_format("financial_candidate_selection", wire_schema())
+            schema = fmt["json_schema"]["schema"]
+            assert schema == {"type": "object", "additionalProperties": False, "required": ["selected_ids"],
+                              "properties": {"selected_ids": {"type": "array", "items": {"type": "string"}}}}
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
+
+    provider = GroqProvider(Settings(response_mode=mode), transport=httpx.MockTransport(handle))
+    asyncio.run(provider.generate("Select IDs as JSON", "{}"))
 
 
 @pytest.mark.parametrize(("error", "kind", "status", "expected_code", "expected_parameter"), [
@@ -99,6 +123,7 @@ def test_groq_http_400_classification_never_reflects_raw_details(error, kind, st
     failure = caught.value
     assert failure.code == failure.diagnostic.kind == kind
     assert failure.status == status and failure.diagnostic.upstream_status == 400
+    assert failure.diagnostic.stage == "provider_http"
     assert failure.diagnostic.quota.remaining_tokens == 3845
     assert failure.diagnostic.provider_error.code == expected_code
     assert failure.diagnostic.provider_error.parameter == expected_parameter
@@ -137,7 +162,8 @@ def test_hosted_400_api_response_contains_only_safe_diagnostics(tmp_path):
             synthetic=True, series=series, start=case["year"], end=case["year"], consent=True))
     assert response.status_code == 502 and response.headers["cache-control"] == "no-store"
     diagnostic = response.json()["diagnostic"]
-    assert diagnostic["upstream_status"] == 400 and diagnostic["budget"]["sendable"]
+    assert diagnostic["stage"] == "provider_http" and diagnostic["upstream_status"] == 400
+    assert diagnostic["budget"]["sendable"]
     assert diagnostic["provider_error"]["code"] == "json_validate_failed"
     assert private not in response.text and settings.api_key not in response.text
     assert len(request_count) == 1

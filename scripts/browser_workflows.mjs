@@ -188,8 +188,9 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(evidence.getByRole("heading", { name: "Executive summary" }));
     await visible(evidence.getByText(/application verifies their numerical claims/));
     await visible(evidence.getByText(/Document-level evidence has yet to be investigated/));
-    await evidence.getByText(/Inspect evidence.*BENEISH/).first().click();
-    await visible(evidence.getByText(/FY\d+\.BENEISH · FAL Beneish M-Score/).first());
+    await evidence.getByText(/Inspect evidence.*FY\d+/).first().click();
+    await visible(evidence.locator("details[open] li strong").first());
+    await visible(evidence.getByText(/AI selections .* available candidates/));
     assert.equal(briefCount, 1);
     console.log("PASS offline AI panel, explicit generation, scoped evidence and citations");
 
@@ -228,7 +229,7 @@ export async function browserWorkflows(browser, { api, ui }) {
     await page.route("**/ai-brief", route => route.fulfill({
       status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
       json: { code: "provider_generation_failed", detail: "Groq reported a structured-output generation failure.", diagnostic: {
-        kind: "provider_generation_failed", upstream_status: 400, provider_error: { code: "json_validate_failed",
+        kind: "provider_generation_failed", stage: "provider_http", upstream_status: 400, provider_error: { code: "json_validate_failed",
           error_type: "invalid_request_error", parameter: "response_format", message: "Groq reported a structured-output generation failure." },
       } },
     }), { times: 1 });
@@ -237,9 +238,49 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(evidence.getByText("json_validate_failed", { exact: true }));
     await visible(evidence.getByText("response_format", { exact: true }));
     await visible(evidence.getByText(/Groq HTTP status .* 400/));
-    expectsBriefFailure = false;
+    await visible(evidence.getByText(/Failure stage .* Provider HTTP/));
     assert.equal(briefCount, 4);
     console.log("PASS sanitized provider rejection details and no automatic resubmission");
+
+    await page.route("**/ai-brief", route => route.fulfill({
+      status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
+      json: { code: "invalid_brief", detail: "Groq returned an invalid structured brief.", diagnostic: {
+        kind: "invalid_structure", stage: "wire_schema", rule: "missing_required_field",
+        field_path: "$.selected_ids", finish_reason: "stop",
+        usage: { prompt_tokens: 3600, completion_tokens: 224, reasoning_tokens: 19, total_tokens: 3824 },
+        quota: { remaining_tokens: 3953, limit_tokens: 8000 },
+      } },
+    }), { times: 1 });
+    await button("Generate AI Analysis").click();
+    await visible(evidence.getByRole("alert").filter({ hasText: "Groq returned an invalid structured brief." }));
+    await visible(evidence.getByText(/Failure stage .* Brief structure .* missing required field/));
+    await visible(evidence.getByText("$.selected_ids", { exact: true }));
+    await visible(evidence.getByText(/Provider finish reason .* stop/));
+    await visible(evidence.getByText(/Actual usage .* reasoning/));
+    await visible(evidence.getByText(/Groq quota headers .* tokens remaining/));
+    await visible(button("Generate AI Analysis"));
+    assert.equal(await evidence.getByRole("heading", { name: "Executive summary" }).count(), 0);
+    assert.equal(briefCount, 5);
+    console.log("PASS structured brief stage, safe field path, usage and quota, and no automatic resubmission");
+
+    await page.route("**/ai-brief", route => route.fulfill({
+      status: 502, headers: { "access-control-allow-origin": new URL(ui).origin },
+      json: { code: "invalid_brief", detail: "Hosted findings were withheld.", diagnostic: {
+        kind: "invalid_selection", stage: "candidate_selection", rule: "unknown_candidate_id",
+        field_path: "$.selected_ids[1]", response_mode: "json_object", withheld_candidates: 2,
+      } },
+    }), { times: 1 });
+    await button("Generate AI Analysis").click();
+    await visible(evidence.getByText(/Failure stage .* Candidate selection .* unknown candidate id/));
+    await visible(evidence.getByText("Hosted selections withheld · 2", { exact: true }));
+    await visible(evidence.getByText("json_object", { exact: true }));
+    await button("Show deterministic report").click();
+    await visible(evidence.getByRole("heading", { name: "Deterministic financial report" }));
+    await visible(evidence.getByRole("alert").filter({ hasText: "Hosted findings were withheld." }));
+    assert.equal(await evidence.getByText(/AI-prioritized financial findings/).count(), 0);
+    expectsBriefFailure = false;
+    assert.equal(briefCount, 6);
+    console.log("PASS candidate failure, manual deterministic report and no automatic mode switch");
 
     const sampleCase = await context.request.post(api + "/api/cases", { data: {
       company: "Synthetic Browser Ledger", symbol: "BROWSER-LEDGER", universe: "Listed",

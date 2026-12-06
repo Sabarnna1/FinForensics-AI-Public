@@ -11,8 +11,9 @@ from pathlib import Path
 import tiktoken
 
 from .brief_contracts import BriefBudget
+from .brief_candidates import CandidateRegistry, build_registry
 from .brief_evidence import input_facts, provider_input
-from .providers import wire_schema
+from .providers import response_format
 
 VOCAB_URL = "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken"
 VOCAB_SHA256 = "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
@@ -44,7 +45,7 @@ def compact_json(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-def estimate(system, user, settings, facts_count, original_count, compacted):
+def estimate(system, user, settings, facts_count, original_count, compacted, *, format_=None):
     encoder = offline_encoder() if settings.model.startswith("openai/gpt-oss-") else None
 
     def tokens(value):
@@ -52,8 +53,11 @@ def estimate(system, user, settings, facts_count, original_count, compacted):
 
     document = json.loads(user)
     evidence = {key: document[key] for key in ("facts", "columns", "metrics", "notes", "cells", "trends") if key in document}
+    if format_ is None and settings.provider == "groq":
+        format_ = response_format(settings.response_mode)
+    schema = format_.get("json_schema", {}).get("schema") if format_ else None
     system_tokens, user_tokens, schema_tokens = (
-        tokens(system), tokens(user), tokens(compact_json(wire_schema(user))))
+        tokens(system), tokens(user), tokens(compact_json(schema)) if schema is not None else 0)
     framing = FRAMING_ALLOWANCE
     if encoder and settings.provider == "groq" and document.get("semantic") == 1:
         framing += GROQ_SEMANTIC_RESERVE
@@ -67,6 +71,7 @@ def estimate(system, user, settings, facts_count, original_count, compacted):
                        configured_completion_tokens=settings.output_tokens, completion_budget=completion,
                        estimated_total_tokens=combined, request_target=target, evidence_records=original_count,
                        sent_records=facts_count, compacted=compacted,
+                       candidates=len(document.get("candidates", [])),
                        sendable=input_tokens <= settings.input_tokens and combined <= target)
 
 
@@ -75,16 +80,17 @@ class BriefPlan:
     user: str
     visible_ids: frozenset[str]
     budget: BriefBudget
+    registry: CandidateRegistry
 
 
 def plan_brief(system, evidence, settings):
     for level in range(3):
-        user = provider_input(evidence, level=level)
+        user, registry = build_registry(evidence, provider_input(evidence, level=level))
         ids = frozenset(row["id"] for row in input_facts(user))
         budget = estimate(system, user, settings, len(ids), len(evidence.facts), compacted=level > 0)
         if budget.sendable:
             break
-    return BriefPlan(user, ids, budget)
+    return BriefPlan(user, ids, budget, registry)
 
 
 if __name__ == "__main__":

@@ -6,11 +6,28 @@ import { ApiError, fixed, formatRatio, json, request } from "./api";
 
 type Status = components["schemas"]["BriefStatus"];
 type Brief = components["schemas"]["BriefResponse"];
+type DeterministicReport = components["schemas"]["DeterministicBrief"];
 type Selection = components["schemas"]["BriefRequest"];
 type Finding = components["schemas"]["CitedFinding"];
 type Fact = components["schemas"]["EvidenceFact"];
 type Budget = components["schemas"]["BriefBudget"];
 type Diagnostics = components["schemas"]["BriefDiagnostics"];
+
+const failureStages: Record<NonNullable<Diagnostics["stage"]>, string> = {
+  provider_transport: "Provider connection",
+  provider_http: "Provider HTTP",
+  provider_envelope: "Provider response envelope",
+  completion: "Completion",
+  json_decode: "Brief JSON",
+  wire_schema: "Brief structure",
+  local_constraints: "Finding and citation limits",
+  evidence: "Evidence validation",
+  financial_semantics: "Financial claim validation",
+  rendering: "Finding rendering",
+  response_contract: "Application response contract",
+  response_safety: "Response safety",
+  candidate_selection: "Candidate selection",
+};
 
 const sections = [
   ["key_concerns", "Key financial concerns"], ["favourable_observations", "Potentially favourable observations"],
@@ -48,11 +65,14 @@ export function AnalystPanel({ caseId, company, selection }: {
   const [start, setStart] = useState(selection.start);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [fallbackBusy, setFallbackBusy] = useState(false);
   const [error, setError] = useState("");
   const [diagnostic, setDiagnostic] = useState<Diagnostics>();
   const [blockedUntil, setBlockedUntil] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [result, setResult] = useState<Brief>();
+  const [fallback, setFallback] = useState<DeterministicReport>();
+  const [fallbackError, setFallbackError] = useState("");
   const running = useRef<AbortController | null>(null);
   const route = "/api/cases/" + encodeURIComponent(caseId) + "/ai-brief";
   const { synthetic, series, end } = selection;
@@ -105,6 +125,8 @@ export function AnalystPanel({ caseId, company, selection }: {
     setError("");
     setDiagnostic(undefined);
     setResult(undefined);
+    setFallback(undefined);
+    setFallbackError("");
     try {
       const brief = await request<Brief>(route, {
         ...json("POST", { synthetic, series, start, end, consent } satisfies Selection), signal: controller.signal,
@@ -129,13 +151,35 @@ export function AnalystPanel({ caseId, company, selection }: {
     }
   }
 
-  const ledger = new Map(result?.evidence.facts.map(fact => [fact.id, fact]));
+  async function generateFallback() {
+    if (running.current) return;
+    const controller = new AbortController();
+    running.current = controller;
+    setFallbackBusy(true);
+    setFallbackError("");
+    try {
+      const report = await request<DeterministicReport>(route + "/fallback", {
+        ...json("POST", { synthetic, series, start, end, consent: false } satisfies Selection),
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) setFallback(report);
+    } catch (issue) {
+      if (!controller.signal.aborted) setFallbackError((issue as Error).message);
+    } finally {
+      running.current = null;
+      if (!controller.signal.aborted) setFallbackBusy(false);
+    }
+  }
+
+  const report = result ?? fallback;
+  const ledger = new Map(report?.evidence.facts.map(fact => [fact.id, fact]));
   const displayedBudget = result?.budget ?? budget;
   const quota = result?.quota ?? diagnostic?.quota;
   const usage = result?.usage ?? diagnostic?.usage;
   const citation = diagnostic?.citation;
   const semantic = diagnostic?.semantic;
   const providerError = diagnostic?.provider_error;
+  const responseMode = result?.response_mode ?? diagnostic?.response_mode ?? status?.response_mode;
   return <section className="panel" aria-labelledby="ai-analyst-heading">
     <div className="panel-head"><div><h3 id="ai-analyst-heading">AI Financial Analyst</h3>
       <p>{company} · {series.replace(":", " · ")} · FY {start}–{end}</p></div>
@@ -144,10 +188,11 @@ export function AnalystPanel({ caseId, company, selection }: {
     <div className="workbook-body form-stack">
       {!status && !error && <p role="status">Checking analyst configuration…</p>}
       {status && <p>{status.message}</p>}
+      {responseMode && <p>Groq response mode · <code>{responseMode}</code></p>}
       {status?.configured && selection.start < end && <label>AI evidence from fiscal year
-        <select aria-label="AI evidence from fiscal year" value={start} disabled={busy} onChange={event => {
+        <select aria-label="AI evidence from fiscal year" value={start} disabled={busy || fallbackBusy} onChange={event => {
           setStart(Number(event.target.value)); setBudget(undefined); setConsent(false);
-          setResult(undefined); setDiagnostic(undefined); setError("");
+          setResult(undefined); setDiagnostic(undefined); setError(""); setFallback(undefined); setFallbackError("");
         }}>
           {Array.from({ length: end - selection.start + 1 }, (_, index) => selection.start + index)
             .map(year => <option key={year} value={year}>FY {year}</option>)}
@@ -169,13 +214,21 @@ export function AnalystPanel({ caseId, company, selection }: {
         disabled={busy} onChange={event => setConsent(event.target.checked)}/>
         I consent to send the company name, sector, selected financial results, warnings, digit summaries and limited cell coordinates to Groq.
         Original workbook files, source filenames and raw transaction amounts stay local.</label>}
-      <div><button type="button" className="button primary" disabled={busy || seconds > 0 || !budget?.sendable ||
+      <div><button type="button" className="button primary" disabled={busy || fallbackBusy || seconds > 0 || !budget?.sendable ||
           !status?.configured || status.hosted && !consent}
         onClick={generate}>{busy ? "Generating…" : "Generate AI Analysis"}</button></div>
       {busy && <p role="status">Preparing and interpreting the selected financial evidence.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {error && !fallback && <div><button type="button" className="button" disabled={busy || fallbackBusy}
+        onClick={generateFallback}>{fallbackBusy ? "Preparing deterministic report…" : "Show deterministic report"}</button></div>}
+      {fallbackError && <p className="form-error" role="alert">{fallbackError}</p>}
       {seconds > 0 && <p>Cooldown · {seconds}s remaining</p>}
       {diagnostic?.finish_reason && <p>Provider finish reason · {diagnostic.finish_reason}</p>}
+      {diagnostic?.stage && <p>Failure stage · {failureStages[diagnostic.stage]}
+        {diagnostic.rule && !citation && !semantic && <> · {diagnostic.rule.replaceAll("_", " ")}</>}
+        {diagnostic.field_path && <> · <code className="break-all">{diagnostic.field_path}</code></>}
+      </p>}
+      {diagnostic?.withheld_candidates != null && <p>Hosted selections withheld · {diagnostic.withheld_candidates}</p>}
       {citation && <details className="panel-details">
         <summary>Citation validation details</summary>
         <p>{citation.section.replaceAll("_", " ")} · Finding {citation.finding_number} · {citation.rule.replaceAll("_", " ")}</p>
@@ -200,6 +253,7 @@ export function AnalystPanel({ caseId, company, selection }: {
         {providerError.code && <p>Provider code <code>{providerError.code}</code></p>}
         {providerError.error_type && <p>Provider type <code>{providerError.error_type}</code></p>}
         {providerError.parameter && <p>Affected parameter <code>{providerError.parameter}</code></p>}
+        {providerError.failed_generation && <p>Returned fragment structure <code>{providerError.failed_generation}</code></p>}
       </details>}
       {quota && <p>Groq quota headers
         {quota.remaining_tokens != null && <> · {quota.remaining_tokens.toLocaleString()} tokens remaining</>}
@@ -214,15 +268,21 @@ export function AnalystPanel({ caseId, company, selection }: {
         {usage.reasoning_tokens != null && <> · {usage.reasoning_tokens.toLocaleString()} reasoning</>}
         {usage.total_tokens != null && <> · {usage.total_tokens.toLocaleString()} total tokens</>}
       </p>}
-      {result && <>
-        <p role="status">AI-generated interpretation · {result.provider} · {result.duration_ms} ms</p>
-        <p>The AI selects findings. The application verifies their numerical claims and renders the wording. Investigation leads and hypotheses require analyst review.</p>
+      {report && <>
+        {result ? <>
+          <p role="status">AI-prioritized financial findings · {result.provider} · {result.duration_ms} ms</p>
+          <p>The AI selects findings from the available candidates. The application verifies their numerical claims and renders the wording.</p>
+          <p>AI selections · {result.coverage.selected_candidates} / {result.coverage.available_candidates} available candidates</p>
+        </> : <h4>Deterministic financial report</h4>}
+        {!!report.coverage.supplemented_sections.length && <p>Sections with rule-based findings · {report.coverage.supplemented_sections
+          .map(section => sections.find(([key]) => key === section)?.[1] ?? section).join(", ")}</p>}
+        <p>Investigation leads and hypotheses require analyst review.</p>
         <p>Document-level evidence has yet to be investigated. Review the deterministic evidence before using this brief.</p>
-        <p>Fiscal years used · {result.evidence.years.join(", ")}</p>
-        <section><h4>Executive summary</h4><FindingView finding={result.brief.executive_summary} ledger={ledger}/></section>
-        {sections.map(([key, heading]) => result.brief[key].length > 0 && <section key={key}>
+        <p>Fiscal years used · {report.evidence.years.join(", ")}</p>
+        <section><h4>Executive summary</h4><FindingView finding={report.brief.executive_summary} ledger={ledger}/></section>
+        {sections.map(([key, heading]) => report.brief[key].length > 0 && <section key={key}>
           <h4>{heading}</h4>
-          {result.brief[key].map((finding, index) => <FindingView key={index} finding={finding} ledger={ledger}/>)}
+          {report.brief[key].map((finding, index) => <FindingView key={index} finding={finding} ledger={ledger}/>)}
         </section>)}
       </>}
     </div>

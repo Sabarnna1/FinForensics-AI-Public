@@ -818,6 +818,11 @@
       "BriefBudget": {
         "additionalProperties": false,
         "properties": {
+          "candidates": {
+            "default": 0,
+            "title": "Candidates",
+            "type": "integer"
+          },
           "compacted": {
             "title": "Compacted",
             "type": "boolean"
@@ -903,6 +908,33 @@
         "title": "BriefBudget",
         "type": "object"
       },
+      "BriefCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "available_candidates": {
+            "title": "Available Candidates",
+            "type": "integer"
+          },
+          "selected_candidates": {
+            "title": "Selected Candidates",
+            "type": "integer"
+          },
+          "supplemented_sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supplemented Sections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available_candidates",
+          "selected_candidates",
+          "supplemented_sections"
+        ],
+        "title": "BriefCoverage",
+        "type": "object"
+      },
       "BriefDiagnostics": {
         "additionalProperties": false,
         "properties": {
@@ -936,6 +968,17 @@
               }
             ],
             "title": "Cooldown Seconds"
+          },
+          "field_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Path"
           },
           "finish_reason": {
             "anyOf": [
@@ -972,6 +1015,32 @@
               }
             ]
           },
+          "response_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strict_schema",
+                  "json_object"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Mode"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
           "semantic": {
             "anyOf": [
               {
@@ -981,6 +1050,32 @@
                 "type": "null"
               }
             ]
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "provider_transport",
+                  "provider_http",
+                  "provider_envelope",
+                  "completion",
+                  "json_decode",
+                  "wire_schema",
+                  "local_constraints",
+                  "evidence",
+                  "financial_semantics",
+                  "rendering",
+                  "response_contract",
+                  "response_safety",
+                  "candidate_selection"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
           },
           "upstream_status": {
             "anyOf": [
@@ -1002,6 +1097,17 @@
                 "type": "null"
               }
             ]
+          },
+          "withheld_candidates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withheld Candidates"
           }
         },
         "required": [
@@ -1127,6 +1233,9 @@
           "budget": {
             "$ref": "#/components/schemas/BriefBudget"
           },
+          "coverage": {
+            "$ref": "#/components/schemas/BriefCoverage"
+          },
           "document_evidence_reviewed": {
             "const": false,
             "default": false,
@@ -1162,6 +1271,21 @@
               }
             ]
           },
+          "response_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strict_schema",
+                  "json_object"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Mode"
+          },
           "usage": {
             "anyOf": [
               {
@@ -1176,6 +1300,7 @@
         "required": [
           "brief",
           "evidence",
+          "coverage",
           "provider",
           "model",
           "prompt_version",
@@ -1271,6 +1396,21 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "response_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strict_schema",
+                  "json_object"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Mode"
           }
         },
         "required": [
@@ -1776,6 +1916,33 @@
           "statements"
         ],
         "title": "CompanyView",
+        "type": "object"
+      },
+      "DeterministicBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "$ref": "#/components/schemas/FinancialBrief"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/BriefCoverage"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/BriefEvidence"
+          },
+          "report_kind": {
+            "const": "deterministic",
+            "default": "deterministic",
+            "title": "Report Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brief",
+          "evidence",
+          "coverage"
+        ],
+        "title": "DeterministicBrief",
         "type": "object"
       },
       "DigitFrequency": {
@@ -2920,6 +3087,23 @@
               }
             ],
             "title": "Error Type"
+          },
+          "failed_generation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "invalid_json",
+                  "json_object",
+                  "non_object_json",
+                  "too_large"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Generation"
           },
           "message": {
             "title": "Message",
@@ -4829,6 +5013,105 @@
           }
         },
         "summary": "Ai Brief Budget"
+      }
+    },
+    "/api/cases/{key}/ai-brief/fallback": {
+      "post": {
+        "operationId": "deterministic_brief_api_cases__key__ai_brief_fallback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BriefRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeterministicBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefApiError"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Deterministic Brief"
       }
     },
     "/api/cases/{key}/digits": {
