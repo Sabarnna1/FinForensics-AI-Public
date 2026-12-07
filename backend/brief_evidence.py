@@ -25,7 +25,7 @@ def prepare_evidence(case, analysis, synthetic):
     facts = []
 
     def add(key, label, year=None, *, value=None, unit=None, status="context", reason=None, note=None, inputs=(),
-            operator=None, threshold=None):
+            operator=None, threshold=None, receivables_lead=None):
         sources = {}
         for item in inputs:
             for source in item["sources"]:
@@ -35,15 +35,16 @@ def prepare_evidence(case, analysis, synthetic):
                 }))
         facts.append(EvidenceFact(id=f"FY{year}.{key}" if year else key, year=year, label=label, value=value,
                                  unit=unit, status=status, reason_code=reason, note=note, review_operator=operator,
-                                 review_threshold=threshold, sources=list(sources.values())[:6]))
+                                 review_threshold=threshold, sources=list(sources.values())[:6], receivables_lead=receivables_lead))
 
-    def metric(item, year, key, inputs=()):
+    def metric(item, year, key, inputs=(), *, receivables_lead=None):
         value = item["value"]
         add(key, item["label"], year, value=value, unit=item["unit"],
             status="unavailable" if value is None else "flagged" if item["flagged"] is True else "observation",
             reason=item["reason_code"], inputs=inputs,
             operator={"above": ">", "below": "<"}.get(item["direction"]), threshold=item["threshold"],
-            note=f"Review when {item['direction']} {item['threshold']}." if item["threshold"] is not None else None)
+            note=f"Review when {item['direction']} {item['threshold']}." if item["threshold"] is not None else None,
+            receivables_lead=receivables_lead)
 
     def digits(key, label, report, year=None, descriptive=False):
         if report is None:
@@ -81,7 +82,12 @@ def prepare_evidence(case, analysis, synthetic):
                 if item["id"] in GROWTH_FIELDS and prior:
                     sources.extend({"year": prior.fiscal_year, "sources": [prior.provenance[field].model_dump()]}
                                    for field in fields if field in prior.provenance)
-                metric(item, year, item["id"], sources)
+                lead = None
+                comparison = period.get("receivables_comparison")
+                if item["id"] == "REC" and comparison and comparison["investigation_lead"]:
+                    lead = {**{key: comparison[key] for key in ("methodology_id", "scope", "receivables_growth", "revenue_growth")},
+                            "prior_year": period["prior_year"]}
+                metric(item, year, item["id"], sources, receivables_lead=lead)
         for field, key in (("operating_cash_flow", "cfo"), ("profit", "pat")):
             source = inputs[field]
             add(key.upper(), source["label"], year, value=period[key], unit="crores",

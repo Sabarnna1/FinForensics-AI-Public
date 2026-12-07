@@ -321,7 +321,8 @@ export async function browserWorkflows(browser, { api, ui }) {
       company: "Synthetic Browser Ledger", symbol: "BROWSER-LEDGER", universe: "Listed",
       company_type: "nonfinancial_nonmanufacturing", altman_variant: "nonmanufacturing",
       statements: [2025, 2026].map(fiscal_year => ({ fiscal_year, basis: "Standalone", currency: "INR", end_month: 3,
-        source: "Synthetic browser validation", amounts: { revenue: 1000, profit: 30, operating_cash_flow: 40,
+        source: "Synthetic browser validation", amounts: { revenue: fiscal_year === 2026 ? 1120 : 1000,
+          receivables: fiscal_year === 2026 ? 125 : 100, profit: 30, operating_cash_flow: 40,
           long_term_debt: 0, short_term_debt: 0, retained_earnings: 100, current_assets: 400,
           current_liabilities: 100, total_assets: 1000, reported_ebit: 80, total_liabilities: 250, equity: 750 } }))
     } });
@@ -332,6 +333,14 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(inspect("Synthetic Browser Ledger"));
     await inspect("Synthetic Browser Ledger").click();
     await visible(heading("Financial interpretation"));
+    const comparison = evidence.getByRole("region", { name: "Receivables versus revenue growth" });
+    await visible(comparison.getByText("13.00 pp", { exact: true }));
+    await visible(comparison.getByText(/Check billing timing, credit terms, ageing and subsequent collections/));
+    await comparison.getByText("Formula and source inputs", { exact: true }).click();
+    await visible(comparison.getByText(/receivables-growth-gap-1/));
+    await select("Trend metric", "receivables-comparison");
+    await visible(evidence.locator(".trend-chart"));
+    console.log("PASS descriptive receivables comparison, predecessor inputs and history chart");
     await visible(evidence.getByText(/potentially favourable/i).first());
     await visible(evidence.getByText(/Undefined — zero denominator/i).first());
     await button("Altman distress").click();
@@ -365,6 +374,7 @@ export async function browserWorkflows(browser, { api, ui }) {
     await select("AI evidence from fiscal year", "2026");
     await button("Generate AI Analysis").click();
     await visible(evidence.getByText("Newly generated and saved", { exact: true }));
+    await visible(evidence.getByText(/net trade receivables growth rate was 13 pp above net operating revenue growth/));
     await button("Altman distress").click();
     await button("Edit model inputs").click();
     await field("Period to edit").selectOption({ label: "FY 2025 · Standalone · INR" });
@@ -408,6 +418,8 @@ export async function browserWorkflows(browser, { api, ui }) {
     assert.equal(revisedPeriod.amounts.revenue, 1000);
     assert.equal(revisedPeriod.documented_inputs.cash_interest_paid_total.raw, 1200);
     await dialog.waitFor({ state: "hidden" });
+    await button("Financial ratios").click();
+    await visible(comparison.getByText(/Restatement markers or source warnings differ/));
     console.log("PASS fiscal interval replacement requires review and preserves the complete confirmed set of inputs");
 
     await button("Benford & KS").click();
@@ -437,6 +449,9 @@ export async function browserWorkflows(browser, { api, ui }) {
           throw error;
         });
       await visible(evidence.getByRole("heading", { name: "Benford first-digit analysis" }));
+      await button("Financial ratios").click();
+      await visible(comparison);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await button("Revision history").focus();
       await page.keyboard.press("Enter");
       await visible(evidence.getByText("No archived versions for this selection."));

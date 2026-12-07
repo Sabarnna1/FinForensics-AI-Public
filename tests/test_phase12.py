@@ -193,6 +193,14 @@ def test_original_moneycontrol_reconciles_to_source_cells_and_api(tmp_path):
         for item in period["signals"]:
             output_report.append((item["id"], *comparison(expected_signals[item["id"]], item["value"]),
                                   item["unavailable_reason"] or item["formula"]))
+        receivables = period["receivables_comparison"]
+        output_report.append((receivables["methodology_id"], *comparison(expected_signals["REC"], receivables["value"]),
+                              receivables["reason"] or receivables["formula"]))
+        assert receivables["investigation_lead"] is (expected_signals["REC"] is not None and expected_signals["REC"] > 0)
+        assert len(receivables["inputs"]) == 4
+        for operand in receivables["inputs"]:
+            original = canonical[operand["year"]]["provenance"][operand["field"]]
+            assert operand["sources"] == [original]
         working_capital = next(item for item in period["supplementary"] if item["id"] == "WC")
         output_report.append(("WC", *comparison(current["current_assets"] - current["current_liabilities"],
                                                 working_capital["value"]), working_capital["formula"]))

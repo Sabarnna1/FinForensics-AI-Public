@@ -42,6 +42,8 @@ COLUMNS = [*METADATA, *OPTIONAL_METADATA, *FIELDS]
 UNITS = {"units": 1e-7, "thousands": 1e-4, "lakhs": .01, "millions": .1, "crores": 1, "billions": 100}
 Unit = Literal["units", "thousands", "lakhs", "millions", "crores", "billions"]
 AmountIssue = Literal["non_finite", "invalid_input", "missing_formula_cache"]
+WORKBOOK_VINTAGE_WARNING = "Some source exhibits identify the period as restated. Check that their vintages match."
+MERGED_VINTAGE_WARNING = "Restatement markers differ between merged sources. Confirm that all amounts use the intended filing version."
 DocumentedField = Literal["cash_interest_paid_total", "cash_interest_paid_in_cfo", "cash_taxes_in_cfo",
                           "contract_assets", "trade_receivables_gross", "receivables_over_six_months"]
 DOCUMENTED_FIELDS: dict[DocumentedField, str] = {

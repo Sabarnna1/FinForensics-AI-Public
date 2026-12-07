@@ -20,6 +20,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Quantitative screens | Beneish M-Score, Altman Z-score variants, earnings quality and historical signals |
 | Statistical analysis | Benford digit frequencies and KS analysis; inferential testing requires a suitable reviewed sample |
 | Historical analysis | Dynamic fiscal-year ranges, separate reporting series, missing-input diagnostics |
+| Receivables investigation | A descriptive comparison of net receivables and net operating revenue growth, including source inputs, a historical trend and eligible investigation questions |
 | Financial input safeguards | Optional source-backed cash-flow and receivables facts, exact fiscal dates when disclosed, and reviewed mappings for competing source rows |
 | Auditability | Source-cell provenance, archived revisions and CSV/Excel exports |
 | AI Financial Analyst | Opt-in Groq interpretation with validated evidence citations and versioned local report history on SQLite v2 |
@@ -144,7 +145,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Migrate the saved database to schema v2 and verify financial payload preservation
 - [x] Add the financial field and validation foundation
 - [ ] Complete representative hosted AI acceptance
-- [ ] Implement selected earnings-quality indicators after review
+- [x] Add the approved receivables growth comparison and evidence-grounded lead
 - [ ] Verify and consolidate research methodologies
 - [ ] Annual report and prospectus ingestion
 - [ ] Document embeddings, hybrid retrieval and evidence citations
@@ -157,6 +158,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [Architecture](docs/architecture.md)
 - [Financial methodology](docs/financial-methodology.md)
 - [Financial foundation and current architecture walkthrough](docs/phase-2.0.3B.1-financial-foundation.md)
+- [Receivables comparison, admission decisions and current walkthrough](docs/phase-2.0.3B.2-receivables-comparison.md)
 - [Research context](docs/RESEARCH_CONTEXT.md)
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)

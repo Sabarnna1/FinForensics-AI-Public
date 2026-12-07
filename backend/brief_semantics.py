@@ -4,6 +4,7 @@ import re
 from decimal import Decimal
 from math import isfinite
 
+from .analysis import RECEIVABLES_COMPARISON_VERSION
 from .brief_contracts import EvidenceTrend
 
 TREND_METRICS = {"CFO", "PAT", "CASH", "WC"}
@@ -12,7 +13,7 @@ THRESHOLD_INTENTS = {"above", "below", "equal"}
 INTENTS = (
     "review", "up", "down", "flat", "above", "below", "equal", "unavailable", "favourable_context",
     "sales_context", "receivables_context", "accrual_context", "cash_reconciliation", "distress_context",
-    "billing_hypothesis", "timing_hypothesis",
+    "billing_hypothesis", "timing_hypothesis", "receivables_growth_gap",
 )
 
 
@@ -24,6 +25,14 @@ def concern_anchor(fact):
     return fact.status in {"flagged", "warning"} or (
         fact.status == "observation" and metric_id(fact.id) in {"CFO", "PAT"}
         and fact.value is not None and fact.value < 0)
+
+
+def comparable_receivables_lead(fact):
+    lead = fact.receivables_lead
+    return (lead is not None and lead.methodology_id == RECEIVABLES_COMPARISON_VERSION and fact.year is not None
+            and lead.prior_year == fact.year - 1 and fact.id == f"FY{fact.year}.REC"
+            and fact.unit == "percentage_points" and fact.status in {"observation", "flagged"}
+            and fact.value is not None and fact.value > 0 and fact.value == lead.receivables_growth - lead.revenue_growth)
 
 
 def threshold_relation(fact):
@@ -130,6 +139,15 @@ def render_claim(intent, facts, evidence, section):
         raise ClaimError("incompatible_evidence", "Use unavailable with a cited limitation or leave this section empty.")
     if section == "financial_distress" and (intent != "distress_context" or not any(metric_id(fact.id) == "ALTMAN" for fact in facts)):
         raise ClaimError("incompatible_evidence", "Use distress_context with a measured Altman score. Discuss missing model inputs under data limitations.")
+    if intent == "receivables_growth_gap":
+        if (section != "investigation_questions" or len(facts) != 1 or facts[0].year not in evidence.years
+                or not comparable_receivables_lead(facts[0])):
+            raise ClaimError("incompatible_evidence", "This investigation requires one comparable positive net receivables growth gap.")
+        fact = facts[0]
+        gap = display_number(fact.value, fact.unit, evidence.currency)
+        return (f"Compared with FY{fact.receivables_lead.prior_year}, the FY{fact.year} net trade receivables growth rate "
+                f"was {gap} above net operating revenue growth. Check billing timing, credit terms, receivables ageing and subsequent "
+                "collections for evidence that could explain or challenge the pattern. The gap alone cannot establish a collection problem or misstatement.")
     ids = {fact.id for fact in facts}
     if intent in TREND_INTENTS:
         trend = next((item for item in (evidence.trends or []) if {item.previous_id, item.current_id} == ids), None)

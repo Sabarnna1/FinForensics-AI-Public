@@ -152,6 +152,25 @@ class FinancialInterpretation(WireModel):
     related_metrics: list[str]
 
 
+ReceivablesScope = Literal["disclosed_intervals", "disclosed_closes", "closing_month"]
+
+
+class ReceivablesComparison(WireModel):
+    id: Literal["WS-RWQ-01"]
+    methodology_id: str
+    classification: Literal["descriptive"]
+    formula: str
+    unit: Literal["percentage_points"]
+    value: float | None
+    receivables_growth: float | None
+    revenue_growth: float | None
+    scope: ReceivablesScope | None
+    reason_code: Issue | None
+    reason: str | None
+    inputs: list[FinancialInput]
+    investigation_lead: bool
+
+
 class Period(Review):
     year: int
     prior_year: int | None
@@ -164,6 +183,7 @@ class Period(Review):
     altman: AltmanResult | None
     financial_inputs: list[FinancialInput]
     interpretations: list[FinancialInterpretation]
+    receivables_comparison: ReceivablesComparison
     signals: list[Ratio]
     supplementary: list[Ratio]
     review_reason_code: Issue | None

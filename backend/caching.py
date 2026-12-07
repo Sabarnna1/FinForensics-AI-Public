@@ -141,7 +141,8 @@ class AnalysisCache:
         build = lambda: to_json(compute())
         if not self.enabled:
             return build()
-        return self.responses.resolve(lambda: identity(kind, scope, financial_version(), inference_version(), content), build)
+        return self.responses.resolve(lambda: identity(kind, scope, financial_version(), analysis.RECEIVABLES_COMPARISON_VERSION,
+                                                       inference_version(), content), build)
 
     def _json(self, cache, key, compute):
         return cache.resolve(key, compute, to_json, loads) if self.enabled else compute()
@@ -179,7 +180,7 @@ class AnalysisCache:
             return analysis.analyze(case, include_digits, series, start, end)
         scope = (synthetic, case_id(case))
         metadata = case.model_dump(mode="json", exclude={"statements", "samples", "sample"})
-        method = financial_version()
+        method = (financial_version(), analysis.RECEIVABLES_COMPARISON_VERSION)
 
         def period(current, prior, issuer):
             return self._json(self.periods,

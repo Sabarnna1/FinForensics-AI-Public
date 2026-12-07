@@ -1195,6 +1195,7 @@ export interface components {
             /** Note */
             note?: string | null;
             reason_code?: components["schemas"]["Issue"] | null;
+            receivables_lead?: components["schemas"]["ReceivablesLead"] | null;
             /** Review Operator */
             review_operator?: (">" | "<") | null;
             /** Review Threshold */
@@ -1410,6 +1411,7 @@ export interface components {
              * @enum {string}
              */
             priority: "High" | "Moderate" | "Low" | "Insufficient data";
+            receivables_comparison: components["schemas"]["ReceivablesComparison"];
             review_reason_code: components["schemas"]["Issue"] | null;
             /** Review Score */
             review_score: number | null;
@@ -1496,6 +1498,59 @@ export interface components {
              * @default 0
              */
             weight?: number;
+        };
+        /** ReceivablesComparison */
+        ReceivablesComparison: {
+            /**
+             * Classification
+             * @constant
+             */
+            classification: "descriptive";
+            /** Formula */
+            formula: string;
+            /**
+             * Id
+             * @constant
+             */
+            id: "WS-RWQ-01";
+            /** Inputs */
+            inputs: components["schemas"]["FinancialInput"][];
+            /** Investigation Lead */
+            investigation_lead: boolean;
+            /** Methodology Id */
+            methodology_id: string;
+            /** Reason */
+            reason: string | null;
+            reason_code: components["schemas"]["Issue"] | null;
+            /** Receivables Growth */
+            receivables_growth: number | null;
+            /** Revenue Growth */
+            revenue_growth: number | null;
+            /** Scope */
+            scope: ("disclosed_intervals" | "disclosed_closes" | "closing_month") | null;
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "percentage_points";
+            /** Value */
+            value: number | null;
+        };
+        /** ReceivablesLead */
+        ReceivablesLead: {
+            /** Methodology Id */
+            methodology_id: string;
+            /** Prior Year */
+            prior_year: number;
+            /** Receivables Growth */
+            receivables_growth: number;
+            /** Revenue Growth */
+            revenue_growth: number;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "disclosed_intervals" | "disclosed_closes" | "closing_month";
         };
         /** ReportingSeries */
         ReportingSeries: {

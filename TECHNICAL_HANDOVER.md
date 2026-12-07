@@ -1,13 +1,13 @@
 # FinForensics AI technical handover
 
-**Release** Phase 2.0.3B.1, application version `0.3.0`
+**Release** Phase 2.0.3B.2, application version `0.3.0`
 
 **Audience** A data engineer familiar with Python, SQL, PySpark, and ETL who is new to full-stack and LLM development  
 **Scope** The current repository implementation, its operating limits, and explicitly labelled future options. Paths are relative to the project root.
 
 [High-level design](#1-high-level-design) · [Frontend](#3-low-level-frontend-design) · [API](#4-api-and-service-design) · [Storage](#5-data-model-and-sqlite) · [Excel ingestion](#6-excel-and-financial-mapping-pipeline) · [Financial logic](#7-financial-and-statistical-functions) · [Local setup](#9-local-setup-and-process-communication) · [Production](#11-security-scalability-and-production-operation) · [LLM integration](#12-ai-financial-interpretation)
 
-[B.1 data dictionary, implementation walkthrough and validation](docs/phase-2.0.3B.1-financial-foundation.md)
+[B.1 data dictionary, implementation walkthrough and validation](docs/phase-2.0.3B.1-financial-foundation.md) · [B.2 current HLD, LLD, formula and verification](docs/phase-2.0.3B.2-receivables-comparison.md)
 
 ## 1. High-level design
 
@@ -378,6 +378,8 @@ The supplied Moneycontrol-style XLSX files cover TCS, ITC, Meesho and Colgate, i
 
 ## 7. Financial and statistical functions
 
+The `receivables-growth-gap-1` view uses the existing REC calculation for qualified net trade receivables and net operating revenue over two comparable fiscal years. It adds operand provenance, data availability, scope diagnostics and a descriptive investigation question. The legacy threshold and weighted score are unchanged. The six documented manual fields remain evidence only. [Methodology and source requirements](docs/phase-2.0.3B.2-receivables-comparison.md#active-calculation-and-guardrails)
+
 `backend/analysis.py` is the canonical computation module. A useful SQL analogy is:
 
 ```sql
@@ -649,6 +651,8 @@ Groq and the offline mock return ranked candidate IDs. `backend/brief_service.py
 `backend/report_service.py` computes exact reuse identities and freshness for accepted payloads. `ReportStore` in `backend/store.py` persists validated briefs and cited source snapshots, separate from the financial facts and computation caches. `app/ai-analyst.tsx` uses the generated contracts for paginated history, reopening, regeneration and confirmed local deletion. The approved local saved database is on schema v2. Representative hosted acceptance remains pending. [Report guide and Codex Evidence Pack](docs/phase-2.0-llm.md#phase-202--saved-financial-reports)
 
 The B.1 calculation and report projections carry the dated-period policy when exact fiscal dates are present. Optional cash-flow and receivables disclosures stay part of the local statement and audit record. A before/after replay reopened a synthetic report saved by the prior checkpoint with its exact evidence and no provider call. Tests also cover staleness from a changed predecessor and preservation of compatible reports after an evidence-only edit.
+
+B.2 attaches a versioned comparison to the existing REC evidence fact only when the positive descriptive lead qualifies. The report's evidence and candidate fingerprints then reflect the new question. Previously saved reports remain readable, and unaffected scopes retain exact reuse. [B.2 report integration](docs/phase-2.0.3B.2-receivables-comparison.md#current-hld-and-lld-supplement)
 
 The final review bound cache hits to the stored case, range and mode as well as the identity digest. Report history verifies the stored payload for each listed version. Unreadable versions remain available for local deletion. A cancellation during lease acquisition releases any lease acquired by that request. Report generation finishes its freshness read before committing the new version. The saved v1 database passed integrity and foreign-key checks. A disposable copy passed WAL-aware migration, idempotent rerun, repeated v2 startup, failed-DDL rollback and restoration, with matching financial results across every saved series. [Migration and acceptance instructions](docs/phase-2.0-llm.md#migration-and-recovery)
 

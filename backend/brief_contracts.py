@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .analysis import Issue
-from .contracts import ApiError, Basis, WireModel
+from .contracts import ApiError, Basis, ReceivablesScope, WireModel
 from .models import Unit
 
 
@@ -54,6 +54,14 @@ class BriefSource(WireModel):
     unit: Unit
 
 
+class ReceivablesLead(WireModel):
+    methodology_id: str
+    prior_year: int
+    scope: ReceivablesScope
+    receivables_growth: float
+    revenue_growth: float
+
+
 class EvidenceFact(WireModel):
     id: str
     year: int | None
@@ -66,6 +74,7 @@ class EvidenceFact(WireModel):
     review_operator: Literal[">", "<"] | None = None
     review_threshold: float | None = None
     sources: list[BriefSource] = Field(default_factory=list)
+    receivables_lead: ReceivablesLead | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class EvidenceTrend(WireModel):

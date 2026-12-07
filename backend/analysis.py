@@ -8,7 +8,7 @@ import re
 import numpy as np
 from scipy.stats import multinomial
 
-from .models import FIELDS, UNITS, CompanyCase, DigitSample, non_finite_amount
+from .models import FIELDS, MERGED_VINTAGE_WARNING, UNITS, WORKBOOK_VINTAGE_WARNING, CompanyCase, DigitSample, non_finite_amount, same_amount
 
 COEFFICIENTS = {"DSRI": .920, "GMI": .528, "AQI": .404, "SGI": .892,
                 "DEPI": .115, "SGAI": -.172, "LVGI": -.327, "TATA": 4.697}
@@ -20,6 +20,10 @@ SEED = 1729
 FINANCIAL_METHOD_VERSION = "fal-1"
 BENFORD_METHOD_VERSION = "discrete-ks-1"
 DATED_PERIOD_POLICY_VERSION = "dated-period-1"
+RECEIVABLES_COMPARISON_VERSION = "receivables-growth-gap-1"
+RECEIVABLES_COMPARISON_FORMULA = "(Net trade receivables t ÷ t−1 − 1) − (Net operating revenue t ÷ t−1 − 1)"
+MIXED_VINTAGE_WARNINGS = {WORKBOOK_VINTAGE_WARNING, MERGED_VINTAGE_WARNING}
+INCOMPATIBLE_RECEIVABLES_LABEL = re.compile(r"\b(?:gross|overdue|past[ -]due|ageing|aging|aged|unbilled|contract assets?)\b", re.I)
 DIGITS = np.arange(1, 10)
 BENFORD_P = np.log10(1 + 1 / DIGITS)
 FAL_P = np.array([.301, .176, .125, .097, .079, .067, .058, .051, .046])
@@ -547,6 +551,37 @@ def comparison_problem(current, prior):
         return "disclosed fiscal intervals have unequal durations, a gap or an overlap. Year-over-year ratios are unavailable."
 
 
+def receivables_comparison(current, prior, case, financial, gap, rec_growth, sales_growth, inputs):
+    """Expose the WS-RWQ-01 comparison without changing its legacy REC calculation."""
+    scope = None
+    if financial:
+        reason_code, reason = Issue.NOT_APPLICABLE, "The comparison is available for nonfinancial operating issuers."
+    elif case is None or (case.company_type == "unclassified" and case.sector.strip().casefold() in {"", "unknown", "unclassified"}):
+        reason_code, reason = Issue.MODEL_NOT_CONFIGURED, "Confirm a nonfinancial issuer classification or a known operating sector."
+    elif prior is None or current.end_month is None:
+        reason_code, reason = Issue.INCOMPATIBLE_PERIODS, "Supply the immediate prior year in the same reporting series and confirm both fiscal closing months."
+    elif current.restated != prior.restated or any(
+        warning in MIXED_VINTAGE_WARNINGS for row in (current, prior) for warning in row.warnings
+    ):
+        reason_code, reason = Issue.INCOMPATIBLE_PERIODS, "Check the filing versions and supply comparable net figures for both years. Restatement markers or source warnings differ."
+    elif any(INCOMPATIBLE_RECEIVABLES_LABEL.search(trace["label"]) for item in inputs for trace in item["sources"]):
+        reason_code, reason = Issue.INVALID_INPUT, "Confirm net trade receivables and net operating revenue. Gross, aged, overdue or unbilled amounts cannot substitute."
+    elif any(trace["raw"] is None or not same_amount(trace["raw"] * UNITS[trace["unit"]], item["value"])
+             for item in inputs if item["value"] is not None for trace in item["sources"]):
+        reason_code, reason = Issue.INVALID_INPUT, "A retained source cell does not reconcile to the canonical amount. Review the mapping or enter an attributable manual figure."
+    else:
+        scope = ("disclosed_intervals" if current.fiscal_start and prior.fiscal_start else
+                 "disclosed_closes" if current.fiscal_end and prior.fiscal_end else "closing_month")
+        reason_code = issue_for(gap)
+        reason = (f"{MESSAGES[reason_code]} Both prior-year amounts must be positive." if reason_code else None)
+    return {"id": "WS-RWQ-01", "methodology_id": RECEIVABLES_COMPARISON_VERSION, "classification": "descriptive",
+            "formula": RECEIVABLES_COMPARISON_FORMULA, "unit": "percentage_points",
+            "value": None if reason_code else gap, "receivables_growth": None if reason_code else rec_growth,
+            "revenue_growth": None if reason_code else sales_growth, "scope": scope,
+            "reason_code": reason_code, "reason": reason, "inputs": inputs,
+            "investigation_lead": reason_code is None and gap > 0}
+
+
 def analyze_period(current, prior, case=None):
     if prior and comparison_problem(current, prior):
         prior = None
@@ -588,7 +623,8 @@ def analyze_period(current, prior, case=None):
     score = combine(combine(*contributions.values()), INTERCEPT) if prior else Issue.INCOMPATIBLE_PERIODS
     m_score = numeric(score)
     status = "calculated" if m_score is not None else "incompatible_periods" if prior is None else "insufficient_inputs"
-    if case and excluded_financial(case):
+    financial = case is not None and excluded_financial(case)
+    if financial:
         m_score, status, score = None, "not_applicable", Issue.NOT_APPLICABLE
     rec_growth = growth(c("receivables"), p("receivables"))
     sales_growth = growth(c("revenue"), p("revenue"))
@@ -678,6 +714,8 @@ def analyze_period(current, prior, case=None):
         "altman": altman(case, current, a) if case else None,
         "financial_inputs": financial_inputs(current, a, (*FIELDS, "ebit", "pbt", "working_capital")),
         "interpretations": financial_interpretations(current, a, b, case),
+        "receivables_comparison": receivables_comparison(current, prior, case, financial, values["REC"], rec_growth, sales_growth,
+            next(item["inputs"] for item in indices if item["id"] == "DSRI")),
         "signals": signals,
         "supplementary": supplementary,
         "priority": priority, "review_score": review_score, "review_reason_code": Issue.MISSING_INPUTS if review_score is None else None,

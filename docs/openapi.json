@@ -2684,6 +2684,16 @@
               }
             ]
           },
+          "receivables_lead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceivablesLead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "review_operator": {
             "anyOf": [
               {
@@ -3426,6 +3436,9 @@
             "title": "Priority",
             "type": "string"
           },
+          "receivables_comparison": {
+            "$ref": "#/components/schemas/ReceivablesComparison"
+          },
           "review_reason_code": {
             "anyOf": [
               {
@@ -3489,6 +3502,7 @@
           "altman",
           "financial_inputs",
           "interpretations",
+          "receivables_comparison",
           "signals",
           "supplementary",
           "review_reason_code"
@@ -3784,6 +3798,171 @@
           "unit"
         ],
         "title": "Ratio",
+        "type": "object"
+      },
+      "ReceivablesComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "const": "descriptive",
+            "title": "Classification",
+            "type": "string"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "id": {
+            "const": "WS-RWQ-01",
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/FinancialInput"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "investigation_lead": {
+            "title": "Investigation Lead",
+            "type": "boolean"
+          },
+          "methodology_id": {
+            "title": "Methodology Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Issue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receivables_growth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivables Growth"
+          },
+          "revenue_growth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Growth"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "disclosed_intervals",
+                  "disclosed_closes",
+                  "closing_month"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "unit": {
+            "const": "percentage_points",
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "methodology_id",
+          "classification",
+          "formula",
+          "unit",
+          "value",
+          "receivables_growth",
+          "revenue_growth",
+          "scope",
+          "reason_code",
+          "reason",
+          "inputs",
+          "investigation_lead"
+        ],
+        "title": "ReceivablesComparison",
+        "type": "object"
+      },
+      "ReceivablesLead": {
+        "additionalProperties": false,
+        "properties": {
+          "methodology_id": {
+            "title": "Methodology Id",
+            "type": "string"
+          },
+          "prior_year": {
+            "title": "Prior Year",
+            "type": "integer"
+          },
+          "receivables_growth": {
+            "title": "Receivables Growth",
+            "type": "number"
+          },
+          "revenue_growth": {
+            "title": "Revenue Growth",
+            "type": "number"
+          },
+          "scope": {
+            "enum": [
+              "disclosed_intervals",
+              "disclosed_closes",
+              "closing_month"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "methodology_id",
+          "prior_year",
+          "scope",
+          "receivables_growth",
+          "revenue_growth"
+        ],
+        "title": "ReceivablesLead",
         "type": "object"
       },
       "ReportingSeries": {

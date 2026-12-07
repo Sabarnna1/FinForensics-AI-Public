@@ -115,6 +115,8 @@ function FindingView({ finding, ledger }: { finding: Finding; ledger: Map<string
           {fact.status === "unavailable" && " · Unavailable"}
           {fact.reason_code && <> · {fact.reason_code.replaceAll("_", " ")}</>}
           {fact.note && <p>{fact.note}</p>}
+          {fact.receivables_lead && <p>Descriptive comparison with FY {fact.receivables_lead.prior_year} · {fact.receivables_lead.methodology_id}<br/>
+            Net trade receivables growth {formatRatio(fact.receivables_lead.receivables_growth, "percent")} · Net operating revenue growth {formatRatio(fact.receivables_lead.revenue_growth, "percent")}</p>}
           {!!(fact.sources ?? []).length && <ul>{fact.sources?.map(source => <li key={JSON.stringify(source)}>
             FY {source.year} · {source.file} / {source.sheet}!{source.cell} · {source.label} · {source.unit}
           </li>)}</ul>}

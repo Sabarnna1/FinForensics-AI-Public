@@ -16,6 +16,8 @@ Next.js dashboard
 
 Phase B.1 adds optional documented financial inputs and exact fiscal dates to entry, source inspection, audit and exports. The versioned walkthrough describes current HLD, LLD and AI integration alongside the field definitions and admission decisions. [Financial foundation walkthrough](phase-2.0.3B.1-financial-foundation.md)
 
+Phase B.2 projects the existing receivables growth difference as a separate descriptive observation in each detail period. The Python eligibility check uses the same canonical amounts and B.1 period comparator. It checks reporting scope, recorded vintage conflicts and source reconciliation before exposing a lead. The dashboard, trends and exports keep the original weighted rule visible independently. [Current B.2 HLD and LLD](phase-2.0.3B.2-receivables-comparison.md#current-hld-and-lld-supplement)
+
 ## API contracts and audit
 
 `backend/main.py` binds Pydantic wire models from `backend/contracts.py` to the API operations. The offline exporter writes `docs/openapi.json`. The generator converts it to `app/api.generated.ts`, and `app/api.ts` adapts those generated types for components and handles fetch errors. CI checks both generated files against FastAPI. [Phase 1.3D contract workflow](phase-1.3D-api-contracts.md)
@@ -65,5 +67,7 @@ The server's normal entry point applies a loopback HTTP Host allowlist, rejects 
 `backend/report_service.py` derives the report identity from the selected series, fiscal range, comparable predecessor periods, evidence, candidate registry, method and validation versions, and generation settings. An exact accepted match opens from SQLite without provider contact. An explicit generation miss preserves the existing consent and quota gates. Changes to relevant inputs or methods make previous versions stale and preserve their original evidence.
 
 `calculation_content()` includes `dated-period-1` for results based on explicit fiscal dates. The six optional documented fields stay in the case and audit views. They have no active calculation consumer and are excluded from calculation and report reuse identities. Existing reports with the same legacy inputs and evidence can reopen across B.1.
+
+The calculation and response cache keys include `receivables-growth-gap-1`. The AI ledger annotates an existing REC fact only in qualified positive scopes, which updates exact report fingerprints without globally expiring older reports. Old payloads retain their original citations. No SQLite migration is needed.
 
 Schema v2 adds `ai_reports` and `ai_report_leases`. The service releases its transaction while a provider runs. The final short transaction verifies the lease, inserts the next immutable version and releases the lease. Report history uses a case and range index. Deletion clears the stored payload and preserves a minimal lineage record that blocks implicit reuse of that deleted version. New databases start at v2, and existing v1 databases require an explicit upgrade. [Report lifecycle and migration runbook](phase-2.0-llm.md#phase-202--saved-financial-reports)

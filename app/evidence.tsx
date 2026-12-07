@@ -11,17 +11,18 @@ import { Inputs, inputIssueLabels } from "./input-evidence";
 
 const viewOptions = [
   ["m", "Beneish M-Score"], ["altman", "Altman financial distress"], ["cash_pat", "CFO versus PAT"], ["CASH", "Cash conversion"], ["ACC", "Accruals"],
-  ["REC", "Receivables gap"], ["INV", "Inventory gap"], ["LEV", "Debt to assets"],
+  ["receivables-comparison", "Receivables versus revenue growth"], ["REC", "Receivables gap (legacy rule)"], ["INV", "Inventory gap"], ["LEV", "Debt to assets"],
   ...["DSRI", "GMI", "AQI", "SGI", "DEPI", "SGAI", "LVGI", "TATA"].map(key => [key, key] as const)
 ] as const;
 
 export function TrendChart({ periods }: { periods: Period[] }) {
   const [metric, setMetric] = useState<string>("m");
   const sample = periods.at(-1);
+  const descriptive = metric === "receivables-comparison";
   const find = (period?: Period) => period && [...period.signals, ...period.beneish.indices, ...period.supplementary].find(item => item.id === metric);
   const threshold = metric === "m" ? sample?.beneish.threshold : metric === "altman" ? sample?.altman?.distress : find(sample)?.threshold;
   const upperThreshold = metric === "altman" ? sample?.altman?.safe : null;
-  const unit = metric === "m" || metric === "altman" ? "score" : find(sample)?.unit ?? "multiple";
+  const unit = metric === "m" || metric === "altman" ? "score" : descriptive ? "percentage_points" : find(sample)?.unit ?? "multiple";
   const actual = new Map(periods.map(period => [period.year, period]));
   const firstYear = periods[0]?.year ?? 0;
   const plot = Array.from({ length: sample ? sample.year - firstYear + 1 : 0 }, (_, index) => {
@@ -29,7 +30,8 @@ export function TrendChart({ periods }: { periods: Period[] }) {
     const period = actual.get(year);
     return {
       year: "FY " + year,
-      value: metric === "m" ? period?.beneish.score ?? null : metric === "altman" ? period?.altman?.score ?? null : find(period)?.value ?? null,
+      value: metric === "m" ? period?.beneish.score ?? null : metric === "altman" ? period?.altman?.score ?? null :
+        descriptive ? period?.receivables_comparison.value ?? null : find(period)?.value ?? null,
       CFO: period?.cfo ?? null, PAT: period?.pat ?? null,
     };
   });
@@ -37,7 +39,8 @@ export function TrendChart({ periods }: { periods: Period[] }) {
   const maxMagnitude = Math.max(0, ...plot.map(point => Math.abs(point.value ?? 0)));
   const axisScale = maxMagnitude > 1e100 ? maxMagnitude : 1;
   const chartData = plot.map(point => ({ ...point, plotted: point.value == null ? null : point.value / axisScale }));
-  const unavailable = metric === "m" ? sample?.beneish.reason : metric === "altman" ? sample?.altman?.reason : find(sample)?.unavailable_reason;
+  const unavailable = metric === "m" ? sample?.beneish.reason : metric === "altman" ? sample?.altman?.reason :
+    descriptive ? sample?.receivables_comparison.reason : find(sample)?.unavailable_reason;
   return <section className="panel trend-panel">
     <div className="panel-head">
       <div><h3>Historical signals</h3><p>{threshold == null ? "Annual observations" : metric === "altman" ? "Dashed lines mark distress zone boundaries" : "Dashed line marks the review threshold"}</p></div>
@@ -76,6 +79,37 @@ export function TrendChart({ periods }: { periods: Period[] }) {
     </div> : <div className="chart-empty">{unavailable ?? "No available observations for the selected signal."}</div>}
     <p className="trend-caption">{metric === "cash_pat" ? "Amounts in crore " + sample?.currency + ". Gaps indicate unavailable observations." :
       "Gaps indicate unavailable observations." + (axisScale === 1 ? "" : " Multiply axis ticks by " + fixed(axisScale) + ". Hover for the original value.")}</p>
+  </section>;
+}
+
+const comparisonScopes = {
+  disclosed_intervals: "Disclosed fiscal intervals checked",
+  disclosed_closes: "Closing dates checked. Full period duration is unavailable.",
+  closing_month: "Closing months match. Full fiscal dates are unavailable."
+};
+
+export function ReceivablesComparisonPanel({ period }: { period: Period }) {
+  const comparison = period.receivables_comparison;
+  return <section className="panel" aria-labelledby="receivables-comparison-heading">
+    <div className="panel-head"><div><h3 id="receivables-comparison-heading">Receivables versus revenue growth</h3>
+      <p>Descriptive comparison · FY {period.year}{period.prior_year && " vs FY " + period.prior_year} · {period.basis} · {period.currency}</p></div></div>
+    <div className="workbook-body form-stack">
+      {comparison.value == null ? <p role="status">{comparison.reason}</p> : <>
+        <dl className="meta-grid">
+          <div><dt>Net trade receivables growth</dt><dd>{formatRatio(comparison.receivables_growth, "percent")}</dd></div>
+          <div><dt>Net operating revenue growth</dt><dd>{formatRatio(comparison.revenue_growth, "percent")}</dd></div>
+          <div><dt>Growth gap</dt><dd>{formatRatio(comparison.value, comparison.unit)}</dd></div>
+        </dl>
+        {comparison.investigation_lead ? <p>Investigation lead. Check billing timing, credit terms, ageing and subsequent collections for evidence that could explain or challenge the difference.</p>
+          : <p>The receivables growth rate did not exceed the revenue growth rate. This comparison alone does not assess collectability.</p>}
+        <p>This observation does not change the weighted review score.</p>
+      </>}
+      <details className="panel-details"><summary>Formula and source inputs</summary>
+        <p>{comparison.formula} · {comparison.id} · {comparison.methodology_id}</p>
+        {comparison.scope && <p>{comparisonScopes[comparison.scope]}</p>}
+        <Inputs entries={comparison.inputs}/>
+      </details>
+    </div>
   </section>;
 }
 

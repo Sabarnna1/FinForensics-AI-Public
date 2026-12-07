@@ -130,6 +130,24 @@ def export_case(case, format_, series=None, start=None, end=None, synthetic=Fals
                 add("Financial interpretation", basis, currency, **context, id=interpretation["code"], label=interpretation["title"],
                     explanation=interpretation["message"], interpretation_tone=interpretation["tone"],
                     related_metrics=" · ".join(interpretation["related_metrics"]))
+            comparison = period["receivables_comparison"]
+            method = comparison["methodology_id"]
+            add("Descriptive observation", basis, currency, **context, id=method, label="Receivables versus revenue growth",
+                value=comparison["value"], unit=comparison["unit"], formula=comparison["formula"],
+                explanation=f"{comparison['id']} · {comparison['scope'] or 'Unavailable scope'}",
+                status="Unavailable" if comparison["value"] is None else "Descriptive investigation lead"
+                if comparison["investigation_lead"] else "Descriptive", reason_code=comparison["reason_code"],
+                warning=comparison["reason"], related_metrics="REC · REC_GROWTH · SALES_GROWTH")
+            if comparison["value"] is not None:
+                for field, label in (("receivables_growth", "Net trade receivables growth"), ("revenue_growth", "Net operating revenue growth")):
+                    add("Observation component", basis, currency, **context, id=method, label=label, value=comparison[field], unit="percent")
+            for entry in comparison["inputs"]:
+                for trace in entry["sources"] or [{}]:
+                    add("Observation operand", basis, currency, year=entry["year"], prior_year=period["prior_year"],
+                        filing=entry["filing"], id=method, label=entry["label"], value=entry["value"], unit="crores",
+                        explanation=f"Observation FY {year}", reason_code=entry["reason_code"],
+                        **{column: trace.get(key) for column, key in (("file", "file"), ("sheet", "sheet"), ("cell", "cell"),
+                          ("source_label", "label"), ("source_unit", "unit"), ("raw_amount", "raw"), ("raw_source_value", "raw_value"))})
             inputs = {entry["field"]: entry for entry in period["financial_inputs"]}
             for field, label in FIELDS.items():
                 trace = row.provenance.get(field)

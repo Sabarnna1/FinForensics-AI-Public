@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API, downloadCsv, fixed, request, type Detail, type FieldCatalog, type Summary } from "./api";
 import { DigitsDialog, ImportDialog } from "./entry";
-import { DigitPanel, FinancialContext, RatioTable, StatementEvidence, TrendChart } from "./evidence";
+import { DigitPanel, FinancialContext, RatioTable, ReceivablesComparisonPanel, StatementEvidence, TrendChart } from "./evidence";
 import { RevisionHistory } from "./revisions";
 import { AnalystPanel } from "./ai-analyst";
 import { Icon } from "./icons";
@@ -345,6 +345,7 @@ export default function Dashboard() {
               {tab === "ratios" && <div className="method-stack">
                 <section className="panel"><div className="panel-head"><div><h3>Eight Beneish components</h3><p>Intercept −4.840 plus weighted contributions</p></div></div><RatioTable values={period.beneish.indices} coefficients/></section>
                 <section className="panel"><div className="panel-head"><div><h3>Review signals</h3><p>{period.coverage} of 5 rules evaluated · {period.flag_count} flagged</p></div><span className={"pill " + priorityTone(period.priority)}>{period.priority}</span></div><RatioTable values={period.signals}/></section>
+                <ReceivablesComparisonPanel period={period}/>
                 <FinancialContext entries={period.interpretations ?? []} ratios={[...period.signals, ...period.supplementary, ...period.beneish.indices]}/>
                 <section className="panel"><div className="panel-head"><div><h3>Cash quality and financial context</h3><p>Coursework ratios and year-over-year measures</p></div></div><RatioTable values={period.supplementary}/></section>
               </div>}

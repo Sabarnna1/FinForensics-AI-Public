@@ -9,7 +9,7 @@ from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, ConfigDict, Field
 
 from .imports import MAX_ROWS, MISSING, excel_file, mapped_source, period_details, sheet_frame, workbook_cell_issues
-from .models import FIELDS, UNITS, CompanyCase, number, same_amount
+from .models import FIELDS, UNITS, WORKBOOK_VINTAGE_WARNING, CompanyCase, number, same_amount
 from . import moneycontrol as mc
 
 
@@ -434,7 +434,7 @@ def mapped_case(detected, config):
                 raise ValueError(f"FY {year} has conflicting exact fiscal closing dates across selected statements")
             record["fiscal_end"] = record["fiscal_end"] or period["fiscal_end"]
             if record["restated"] != period["restated"]:
-                record["warnings"].append("Some source exhibits identify the period as restated. Check that their vintages match.")
+                record["warnings"].append(WORKBOOK_VINTAGE_WARNING)
             record["restated"] |= period["restated"]
             record["sources"].add(f"{report['file']} / {report['sheet']}")
             for position, label in digit_labels.items():

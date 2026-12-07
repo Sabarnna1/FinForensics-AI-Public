@@ -2,6 +2,8 @@
 
 This is the B.1 implementation supplement to the frozen Phase A.6 HLD, LLD and LLM/RAG walkthroughs. The approved walkthroughs and research contracts remain under the local `Final_Consolidation` and `Workstream_A` directories. The running application uses the original 37 calculation fields and seven existing derivations. Six additional canonical fields are available for source-backed manual entry. All six are evidence only. The other 28 candidates and all new indicators require later review.
 
+The next supplement covers the approved use of the legacy receivables inputs and the dispositions of the remaining conditional methodologies. [B.2 receivables comparison](phase-2.0.3B.2-receivables-comparison.md)
+
 ## Current design walkthrough
 
 ```mermaid

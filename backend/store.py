@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 
-from .models import CompanyCase, DigitSample, Statement, different_exact_period, same_amount
+from .models import MERGED_VINTAGE_WARNING, CompanyCase, DigitSample, Statement, different_exact_period, same_amount
 from .store_schema import DatabaseError, REPORT_SCHEMA, REPORT_TABLES, SCHEMA, TABLES, VERSION, backup_database, open_connection, sqlite
 
 
@@ -49,7 +49,7 @@ def merge_period(previous, incoming, replace, clear_missing):
     if previous.end_month != incoming.end_month and (previous.end_month is None or incoming.end_month is None) and incoming.amounts:
         warnings.append("One merged source omits the fiscal year-end month. Confirm that all source amounts use the same period.")
     if previous.restated != incoming.restated and incoming.amounts:
-        warnings.append("Restatement markers differ between merged sources. Confirm that all amounts use the intended filing version.")
+        warnings.append(MERGED_VINTAGE_WARNING)
     if changed or market_conflict:
         warnings.append("Saved figures were revised. The previous version is archived.")
     sources = " · ".join(dict.fromkeys([*previous.source.split(" · "), *incoming.source.split(" · ")]))

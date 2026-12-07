@@ -1,6 +1,7 @@
 """Measure local financial paths with identical synthetic data before and after changes."""
 
 import argparse
+from datetime import date
 import json
 import os
 from pathlib import Path
@@ -46,9 +47,16 @@ def write(client, route, **kwargs):
     return response.json()
 
 
-def run(path, iterations):
+def run(path, iterations, *, receivables_scope=False):
     cases = demo_cases()
     case = cases[2]
+    if receivables_scope:
+        # Use explicitly comparable synthetic filings and a positive gap in the selected range.
+        rows = [row.model_copy(update={"fiscal_start": date(row.fiscal_year - 1, 4, 1),
+                                      "fiscal_end": date(row.fiscal_year, 3, 31), "end_month": 3, "restated": True})
+                for row in case.statements]
+        rows[0] = rows[0].model_copy(update={"amounts": {**rows[0].amounts, "receivables": 140}})
+        case = cases[2] = case.model_copy(update={"statements": rows})
     key = case_id(case)
     base = f"/api/cases/{key}"
     series = case.statements[0].series
@@ -68,6 +76,8 @@ def run(path, iterations):
         "annual_benford": (base + "/digits/history", {**scope, "start": 2026}),
         "pooled_benford": (base + "/digits/history", scope),
     }
+    if receivables_scope:
+        routes.update({"financial_csv": (base + "/export/csv", scope), "financial_xlsx": (base + "/export/xlsx", scope)})
     app = create_app(path, llm_settings=settings)
     with TestClient(app) as client:
         created = write(client, base + "/ai-brief", json={**scope, "consent": False})
@@ -79,7 +89,7 @@ def run(path, iterations):
                 for name, (route, params) in routes.items()}
         cache = app.state.analysis_cache.stats()
         budget = lambda: write(client, base + "/ai-brief/budget", json={**scope, "consent": False})
-        tokenizer = budget()["tokenizer"]
+        budget_sample = budget()
         warm["ai_budget_and_candidates"] = stats([measure(budget)[0] for _ in range(iterations)])
 
     with TestClient(create_app(path.with_name("workbooks.sqlite3"), llm_settings=settings)) as client:
@@ -114,7 +124,9 @@ def run(path, iterations):
         "candidate_plan": lambda: plan_brief(SYSTEM_PROMPT, evidence, settings),
     }.items()}
     return {"synthetic_cases": len(cases), "initial_statements": sum(len(c.statements) for c in cases),
-            "workbook_bytes": payload_bytes, "workbook_blocks": block_count, "tokenizer": tokenizer, "warm": warm, "cold": cold,
+            "workbook_bytes": payload_bytes, "workbook_blocks": block_count, "tokenizer": budget_sample["tokenizer"],
+            "receivables_scope": receivables_scope, "ai_budget": {key: budget_sample[key] for key in (
+                "estimated_input_tokens", "estimated_total_tokens", "candidates", "evidence_records")}, "warm": warm, "cold": cold,
             "direct": direct, "cache_after_warm_reads": cache, "hosted_calls": 0,
             "environment": {"python": platform.python_version(), "sqlite": sqlite.sqlite_version,
                             "system": platform.system(), "logical_cpus": os.cpu_count()}}
@@ -123,11 +135,12 @@ def run(path, iterations):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iterations", type=int, default=24)
+    parser.add_argument("--receivables-scope", action="store_true", help="Time an eligible disclosed-interval case and its exports")
     args = parser.parse_args()
     if args.iterations < 20:
         parser.error("Use at least 20 observations for the warm p95")
     with TemporaryDirectory(prefix="finforensics-foundation-bench-") as directory:
-        print(json.dumps(run(Path(directory) / "benchmark.sqlite3", args.iterations), indent=2))
+        print(json.dumps(run(Path(directory) / "benchmark.sqlite3", args.iterations, receivables_scope=args.receivables_scope), indent=2))
 
 
 if __name__ == "__main__":

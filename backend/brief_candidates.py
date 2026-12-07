@@ -8,7 +8,7 @@ import json
 from .brief_contracts import (
     MAX_FINDING_CITATIONS, MAX_SECTION_FINDINGS, BriefCoverage, CitedFinding, FinancialBrief,
 )
-from .brief_semantics import concern_anchor, metric_id, render_claim, threshold_relation
+from .brief_semantics import comparable_receivables_lead, concern_anchor, metric_id, render_claim, threshold_relation
 
 
 @dataclass(frozen=True)
@@ -85,6 +85,7 @@ def build_registry(evidence, user):
     if "ALTMAN" in measured:
         add("financial_distress", "distress_context", measured["ALTMAN"])
 
+    receivables_lead = next((fact for fact in facts if comparable_receivables_lead(fact)), None)
     for section, intent, metrics in (
         ("alternative_explanations", "billing_hypothesis", ("BENEISH.DSRI", "REC", "REC_GROWTH")),
         ("alternative_explanations", "timing_hypothesis", ("CASH", "CFO", "BENEISH.TATA", "ACC", "PAT", "WC")),
@@ -93,6 +94,9 @@ def build_registry(evidence, user):
         ("investigation_questions", "sales_context", ("BENEISH.SGI", "SALES_GROWTH")),
         ("investigation_questions", "accrual_context", ("BENEISH.TATA", "ACC")),
     ):
+        if receivables_lead is not None and intent in {"billing_hypothesis", "receivables_context"}:
+            add(section, "receivables_growth_gap" if intent == "receivables_context" else intent, receivables_lead)
+            continue
         fact = next((measured[metric] for metric in metrics if metric in measured), None)
         if fact is not None:
             add(section, intent, fact)

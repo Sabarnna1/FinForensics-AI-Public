@@ -27,6 +27,8 @@ When exact dates are available on both periods, the annual comparison checks fis
 
 The optional B.1 exact cash-interest, tax, contract-asset and receivables observations are available as manual evidence. They do not enter FAL, Altman, Benford, legacy review scoring or the saved brief. The data dictionary records the source scope, future dependencies and remaining unapproved fields. [B.1 financial foundation](phase-2.0.3B.1-financial-foundation.md)
 
+The B.2 `WS-RWQ-01` descriptive view reuses `(net trade receivables[t] / net trade receivables[t−1] − 1) − (net operating revenue[t] / net operating revenue[t−1] − 1)`. It requires positive prior values, consecutive same-series statements and confirmed fiscal closing months. Exact dates, when disclosed, and explicit source and vintage conflicts receive additional checks. A qualified positive difference adds a question about terms, billing, ageing and collections. The legacy `REC > 15 pp` rule and its weight remain separate. [B.2 exact inputs and examples](phase-2.0.3B.2-receivables-comparison.md)
+
 ## Context for zero balances and negative equity
 
 The financial-ratios view displays **Financial interpretation** separately from the mathematical result, reason code and threshold assessment. The API returns these deterministic observations in `period.interpretations`. CSV and Excel write them as separate `Financial interpretation` records. The three labels are **Potentially favourable**, **Context** and **Needs review**. They contribute no weights or flags to the review score.
