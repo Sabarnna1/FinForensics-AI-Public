@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { API, fixed, request, type Detail, type RevisionEntry, type RevisionField, type RevisionPage, type SourceTrace } from "./api";
+import { inputIssueLabels } from "./input-evidence";
 
 const changeLabels: Record<RevisionField["change"], string> = {
   added: "Added", removed: "Removed", modified: "Modified", evidence_changed: "Evidence changed",
@@ -10,7 +11,9 @@ const changeLabels: Record<RevisionField["change"], string> = {
 const percentageReasons: Record<NonNullable<RevisionField["percentage_reason"]>, string> = {
   current_unavailable: "Current statement unavailable", missing_amount: "An amount is missing",
   zero_baseline: "Archived amount is zero", negative_baseline: "Archived amount is negative",
-  non_finite: "Input or change is outside the numeric range", different_fiscal_close: "Fiscal closing months differ"
+  non_finite: "Input or change is outside the numeric range", different_fiscal_close: "Fiscal closing months differ",
+  different_fiscal_interval: "Disclosed fiscal dates differ", unavailable_input: "An amount could not be validated",
+  numerical_underflow: "Nonzero change is too small to represent"
 };
 
 function Trace({ trace }: { trace: SourceTrace | null }) {
@@ -19,7 +22,7 @@ function Trace({ trace }: { trace: SourceTrace | null }) {
     {raw != null && <> · raw {raw}</>}</small> : <small>Cell provenance unavailable</small>;
 }
 
-function Revision({ item }: { item: RevisionEntry }) {
+function Revision({ item, documented }: { item: RevisionEntry; documented: Record<string, string> }) {
   const [all, setAll] = useState(false);
   const changed = item.fields.filter(field => field.change !== "unchanged");
   const rows = all ? item.fields : changed;
@@ -36,6 +39,9 @@ function Revision({ item }: { item: RevisionEntry }) {
           <h4>{title}</h4>
           {statement ? <><p>{statement.source}</p>
             <p>Fiscal closing month {statement.end_month ?? "unavailable"} · Stored restatement marker {statement.restated ? "Yes" : "No"}</p>
+            {statement.fiscal_end && <p>Disclosed fiscal dates {statement.fiscal_start ?? "Unknown start"} to {statement.fiscal_end}</p>}
+            {Object.entries(statement.documented_inputs ?? {}).map(([field, input]) => <p key={field}>
+              {documented[field]} · {input.raw} {input.unit} {statement.currency}<br/><small>{input.reference}</small></p>)}
             {statement.market_equity && <p>Market equity {fixed(statement.market_equity.value)} crore {statement.currency}
               {" · "}{statement.market_equity.as_of} · {statement.market_equity.source}</p>}
             {!!warnings.length && <ul>{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
@@ -50,8 +56,12 @@ function Revision({ item }: { item: RevisionEntry }) {
         <tbody>{rows.map(field => <tr key={field.field}><th scope="row">{field.label}</th>
           <td><span className={"pill neutral audit-change-" + field.change}>
             {changeLabels[field.change]}</span></td>
-          <td>{field.previous == null ? "Missing" : fixed(field.previous)}{field.previous_reason_code && " (non-finite input)"}<Trace trace={field.previous_source}/></td>
-          <td>{item.current === null ? "Unavailable" : field.current == null ? "Missing" : fixed(field.current)}{field.current_reason_code && " (non-finite input)"}<Trace trace={field.current_source}/></td>
+          <td>{field.previous == null ? "Missing" : fixed(field.previous)}
+            {field.previous_reason_code && <small>{inputIssueLabels[field.previous_reason_code]}</small>}
+            <Trace trace={field.previous_source}/></td>
+          <td>{item.current === null ? "Unavailable" : field.current == null ? "Missing" : fixed(field.current)}
+            {field.current_reason_code && <small>{inputIssueLabels[field.current_reason_code]}</small>}
+            <Trace trace={field.current_source}/></td>
           <td>{fixed(field.absolute_change)}</td>
           <td>{field.percentage_change == null ? (field.percentage_reason ? percentageReasons[field.percentage_reason] : "Unavailable")
             : fixed(field.percentage_change) + "%"}</td>
@@ -61,7 +71,7 @@ function Revision({ item }: { item: RevisionEntry }) {
   </details>;
 }
 
-export function RevisionHistory({ company, year }: { company: Detail; year: number }) {
+export function RevisionHistory({ company, year, documented }: { company: Detail; year: number; documented: Record<string, string> }) {
   const [series, setSeries] = useState(company.analysis.series);
   const [fiscalYear, setFiscalYear] = useState(String(year));
   const [cursors, setCursors] = useState<number[]>([]);
@@ -109,7 +119,7 @@ export function RevisionHistory({ company, year }: { company: Detail; year: numb
       {loaded?.error && <div><p className="form-error" role="alert">{loaded.error}</p>
         <button type="button" className="button outline" onClick={() => setReload(value => value + 1)}>Retry</button></div>}
       {loaded?.data && <><p role="status">{loaded.data.items.length ? loaded.data.items.length + " archived versions on this page." : "No archived versions for this selection."}</p>
-        {loaded.data.items.map(item => <Revision key={item.revision_id} item={item}/>)}</>}
+        {loaded.data.items.map(item => <Revision key={item.revision_id} item={item} documented={documented}/>)}</>}
       {(cursors.length > 0 || next != null) && <div className="form-actions">
         <button type="button" className="button outline" disabled={!loaded || !cursors.length} onClick={() => setCursors(list => list.slice(0, -1))}>Newer page</button>
         <button type="button" className="button outline" disabled={next == null} onClick={() => {

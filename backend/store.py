@@ -1,11 +1,10 @@
 import json
 from contextlib import closing
 from datetime import datetime, timezone
-from math import isclose
 from pathlib import Path
 from threading import Lock
 
-from .models import CompanyCase, DigitSample, Statement
+from .models import CompanyCase, DigitSample, Statement, different_exact_period, same_amount
 from .store_schema import DatabaseError, REPORT_SCHEMA, REPORT_TABLES, SCHEMA, TABLES, VERSION, backup_database, open_connection, sqlite
 
 
@@ -16,21 +15,27 @@ class PeriodConflict(ValueError):
 def merge_period(previous, incoming, replace, clear_missing):
     changed = [field for field, value in incoming.amounts.items()
                if previous.amounts.get(field) is not None and
-               (clear_missing if value is None else not isclose(value, previous.amounts[field], rel_tol=1e-12, abs_tol=1e-12))]
+               (clear_missing if value is None else not same_amount(value, previous.amounts[field]))]
     month_conflict = previous.end_month and incoming.end_month and previous.end_month != incoming.end_month
+    date_conflict = different_exact_period(previous, incoming)
     market_equity = incoming.market_equity if "market_equity" in incoming.model_fields_set else previous.market_equity
     market_conflict = previous.market_equity is not None and market_equity != previous.market_equity
-    if (changed or month_conflict or market_conflict) and not replace:
+    documented_review = [field for field, value in incoming.documented_inputs.items()
+                         if previous.documented_inputs.get(field) is not None and previous.documented_inputs[field] != value]
+    if (changed or month_conflict or date_conflict or market_conflict or documented_review) and not replace:
+        differences = ", ".join([*changed, *documented_review]) or ("market equity" if market_conflict else "fiscal period")
         raise PeriodConflict(f"FY {incoming.fiscal_year} ({incoming.series}) conflicts with saved figures "
-                             f"({', '.join(changed) or ('market equity' if market_conflict else 'fiscal year end')}). Confirm a revision to update it.")
-    if month_conflict:
+                             f"({differences}). Confirm a revision to update it.")
+    if month_conflict or date_conflict:
         return incoming.model_copy(update={"restated": True, "warnings": [
-            *incoming.warnings, "Fiscal year end changed. The previous period version is archived."]})
+            *incoming.warnings, "Fiscal reporting interval changed. The previous period version is archived."]})
     amounts = previous.amounts.copy()
     amount_issues = previous.amount_issues.copy()
     provenance = previous.provenance.copy()
     for field, value in incoming.amounts.items():
-        if value is None and not clear_missing and amounts.get(field) is not None:
+        old = amounts.get(field)
+        if old is not None and (value is None and not clear_missing or value is not None and value != old and
+                                not replace and same_amount(value, old)):
             continue
         if field in incoming.provenance:
             provenance[field] = incoming.provenance[field]
@@ -43,16 +48,23 @@ def merge_period(previous, incoming, replace, clear_missing):
     warnings = list(dict.fromkeys(previous.warnings + incoming.warnings))
     if previous.end_month != incoming.end_month and (previous.end_month is None or incoming.end_month is None) and incoming.amounts:
         warnings.append("One merged source omits the fiscal year-end month. Confirm that all source amounts use the same period.")
+    if previous.restated != incoming.restated and incoming.amounts:
+        warnings.append("Restatement markers differ between merged sources. Confirm that all amounts use the intended filing version.")
     if changed or market_conflict:
         warnings.append("Saved figures were revised. The previous version is archived.")
     sources = " · ".join(dict.fromkeys([*previous.source.split(" · "), *incoming.source.split(" · ")]))
     kinds = {item.statement for item in incoming.observations}
     observations = [item for item in previous.observations if item.statement not in kinds] + incoming.observations
-    return incoming.model_copy(update={"amounts": amounts, "amount_issues": amount_issues,
+    documented = {field: item for field, item in {**previous.documented_inputs, **incoming.documented_inputs}.items() if item is not None}
+    result = incoming.model_copy(update={"amounts": amounts, "amount_issues": amount_issues,
                                        "provenance": provenance, "warnings": list(dict.fromkeys(warnings)),
                                        "market_equity": market_equity, "observations": observations,
                                        "source": sources[:2000], "restated": previous.restated or incoming.restated or bool(changed),
-                                       "end_month": incoming.end_month or previous.end_month})
+                                       "end_month": incoming.end_month or previous.end_month,
+                                       "fiscal_start": incoming.fiscal_start or previous.fiscal_start,
+                                       "fiscal_end": incoming.fiscal_end or previous.fiscal_end,
+                                       "documented_inputs": documented})
+    return result.validate_period_scope().validate_input_evidence()
 
 
 
@@ -109,6 +121,9 @@ def write_company(con, key, metadata):
 def write_statement(con, key, row, position):
     data = row.model_dump(mode="json", exclude=PERIOD_SCOPE)
     observations = encode(data.pop("observations"))
+    documented = {field: item for field, item in data.pop("documented_inputs", {}).items() if item is not None}
+    if documented:
+        data["documented_inputs"] = documented
     con.execute("""INSERT INTO financial_statements VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(case_id, basis, currency, fiscal_year) DO UPDATE SET end_month=excluded.end_month,
             position=excluded.position, payload=excluded.payload, observations=excluded.observations""",
@@ -407,7 +422,9 @@ class Repository:
                 continue
             old = read_statement(old_record)
             updated = merge_period(old, row, replace, clear_missing)
-            if replace and (old.amounts != updated.amounts or old.end_month != updated.end_month or old.market_equity != updated.market_equity):
+            if replace and any(getattr(old, field) != getattr(updated, field) for field in (
+                "amounts", "end_month", "fiscal_start", "fiscal_end", "market_equity", "documented_inputs",
+            )):
                 con.execute("""INSERT INTO period_revisions(case_id, basis, currency, fiscal_year, payload) VALUES (?, ?, ?, ?, ?)""",
                             (*period_values(key, old), old.model_dump_json()))
             write_statement(con, key, updated, old_record["position"])

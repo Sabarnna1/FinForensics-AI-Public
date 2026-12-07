@@ -369,9 +369,19 @@ export async function browserWorkflows(browser, { api, ui }) {
     await button("Edit model inputs").click();
     await field("Period to edit").selectOption({ label: "FY 2025 · Standalone · INR" });
     await field("Cash flow from operations").fill("28");
+    await dialog.getByText("Exact fiscal dates", { exact: true }).click();
+    await field("Fiscal period end").fill("2025-03-31");
+    await dialog.getByText("Optional documented inputs", { exact: true }).click();
+    await field("Total cash interest paid").fill("1200");
+    await field("Total cash interest paid source unit").selectOption("lakhs");
+    await field("Total cash interest paid source reference").fill("Synthetic financial note 8");
     await dialog.getByRole("checkbox", { name: /Apply conflicting amounts/ }).check();
     await button("Save and analyze").click();
     await dialog.waitFor({ state: "hidden" });
+    await button("Source figures").click();
+    await evidence.getByText("Documented inputs", { exact: true }).click();
+    await visible(evidence.getByText("Synthetic financial note 8", { exact: true }));
+    console.log("PASS optional source-backed interest input saved and displayed separately from calculation inputs");
     await button("AI Financial Analyst").click();
     await select("AI evidence from fiscal year", "2026");
     await visible(reportHistory.getByText("stale", { exact: true }));
@@ -380,6 +390,25 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(evidence.getByText(/reflects the evidence available at generation/));
     assert.equal(briefCount, 7);
     console.log("PASS predecessor revision marks the prior report stale and reopening avoids regeneration");
+
+    await button("Altman distress").click();
+    await button("Edit model inputs").click();
+    await field("Period to edit").selectOption({ label: "FY 2025 · Standalone · INR" });
+    await dialog.getByText("Exact fiscal dates", { exact: true }).click();
+    await field("Fiscal period end").fill("2025-03-30");
+    await visible(dialog.getByText(/A changed fiscal interval replaces the saved period/));
+    await button("Save and analyze").click();
+    await visible(dialog.getByRole("alert").filter({ hasText: /Confirm the revised fiscal interval/ }));
+    await dialog.getByRole("checkbox", { name: /Apply the reviewed fiscal interval/ }).check();
+    const replacement = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/cases" && response.request().method() === "POST");
+    await button("Save and analyze").click();
+    const revisedPeriod = (await (await replacement).json()).case.statements.find(item => item.fiscal_year === 2025);
+    assert.equal(revisedPeriod.fiscal_end, "2025-03-30");
+    assert.equal(revisedPeriod.amounts.revenue, 1000);
+    assert.equal(revisedPeriod.documented_inputs.cash_interest_paid_total.raw, 1200);
+    await dialog.waitFor({ state: "hidden" });
+    console.log("PASS fiscal interval replacement requires review and preserves the complete confirmed set of inputs");
 
     await button("Benford & KS").click();
     await select("Digit population", "pool");

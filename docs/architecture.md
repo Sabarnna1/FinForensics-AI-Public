@@ -5,7 +5,7 @@
 ```text
 Next.js dashboard
   -> FastAPI import preview -> Pandas readers -> proposals and temporary parsed batch
-  -> upload ID + reviewed mapping -> staged cell lookup -> currency/unit and period validation -> SQLite
+  -> upload ID + reviewed mapping -> staged cell lookup -> scope, unit and date validation -> SQLite
   -> per-series financial history -> FAL rules and NumPy/SciPy digit analysis
   <- case evidence, chart observations, CSV and XLSX exports
   -> audit scope and cursor -> revision index -> archived versus current comparison
@@ -13,6 +13,8 @@ Next.js dashboard
 ```
 
 `app/workbook.tsx` handles multi-file proposals and analyst review. `app/entry.tsx` retains manual entry, CSV and explicit Excel mapping, and accepts independent Benford populations. `app/page.tsx`, `app/history.tsx`, and `app/evidence.tsx` render the historical filters, Recharts graphs, yearly flags, and source cells.
+
+Phase B.1 adds optional documented financial inputs and exact fiscal dates to entry, source inspection, audit and exports. The versioned walkthrough describes current HLD, LLD and AI integration alongside the field definitions and admission decisions. [Financial foundation walkthrough](phase-2.0.3B.1-financial-foundation.md)
 
 ## API contracts and audit
 
@@ -23,7 +25,7 @@ Next.js dashboard
 ## Ingestion and mapping
 
 - `backend/imports.py` owns CSV, standard and manual Excel imports, annual labels, and spreadsheet safety bounds. Pandas reads XLSX with openpyxl and binary XLS with xlrd. Formula values come from the file cache. The app does not execute or recalculate workbook formulas.
-- `backend/workbooks.py` detects annual headers and statement boundaries. `backend/moneycontrol.py` applies verified statement signatures and exact labels on populated Moneycontrol lines, including reported zeros. Truly ambiguous candidates remain for review. Source evidence includes the workbook, sheet, cell, original label, unit, numeric parse and original raw value. Both the staged and legacy confirmation routes validate the user's selections using the same mapper.
+- `backend/workbooks.py` detects annual headers and statement boundaries. `backend/moneycontrol.py` applies verified statement signatures and exact source labels. Competing populated candidates stay unresolved pending review. Source evidence includes the workbook, sheet, cell, original label, unit, raw value and an availability reason when known. The staged and legacy confirmation routes use the same mapper.
 - `backend/staging.py` holds parsed blocks in bounded process-local memory. The new preview returns an opaque upload ID. Confirmation claims it during mapping and persistence, releases it on failure within the original TTL, and consumes it after SQLite commits. Restart clears all pending previews. [Phase 1.3C staging design](phase-1.3C-staging.md)
 - Source values are stored in crores of the declared currency after deterministic scaling. Source currency is never converted. Known sheet metadata is protected against a contradictory manual selection. Period or line annotations can carry units. Unresolved conflicting declarations require the user to select a different source block or use the explicit mapping flow.
 - The mapper distinguishes a filing basis, a period key and an input scale. It can retain overlapping standalone and consolidated years without blending the numbers. Moneycontrol and Screener name recognition identifies layout conventions. It does not assert that downloaded figures are audited or that vendor exports contain every Beneish variable.
@@ -34,7 +36,7 @@ The SQLite schema separates `companies`, `financial_statements`, `digit_samples`
 
 Each repository operation uses a separate connection with foreign keys, a ten-second busy timeout, WAL and FULL synchronous mode. Reads that span queries use one snapshot. Imports and revisions use a single immediate transaction. The list query ranks reporting series in SQL and reads at most the current period and its immediate predecessor for each issuer. Annual digit history reads only matching sample rows within the requested series and years.
 
-`backend/analysis.py` sorts the full series and calculates each period independently. It only pairs a year with its immediate predecessor in the same reporting series. A changed fiscal year-end month or a month present on only one of the two periods makes that pair unavailable. Both unknown months preserve legacy behavior. For a filtered range the first visible year can still use a valid predecessor outside the range. The default summary uses the most recent series, with consolidated preferred at a tied latest year.
+`backend/analysis.py` sorts the series and pairs only immediate predecessor years within each basis and currency. Changed fiscal months or a month known for only one period prevent comparison. When both exact periods are known, `comparison_problem()` also checks the disclosed intervals and allows ordinary leap-year duration variation. Month-only and unknown metadata retain the legacy policy. The first visible year can use a valid predecessor outside the displayed range. The default summary uses the most recent series, with consolidated preferred at a tied latest year.
 
 Relative growth, cash conversion, and FAL ratios distinguish missing inputs from explicit zero and invalid denominators. Checks are provided for balance sheet totals, asset subtotals, cash movement and borrowings. Missing inputs for these checks are left unevaluated. The original five-rule weighting and Beneish coefficients are unchanged.
 
@@ -61,5 +63,7 @@ The server's normal entry point applies a loopback HTTP Host allowlist, rejects 
 ## Saved financial reports
 
 `backend/report_service.py` derives the report identity from the selected series, fiscal range, comparable predecessor periods, evidence, candidate registry, method and validation versions, and generation settings. An exact accepted match opens from SQLite without provider contact. An explicit generation miss preserves the existing consent and quota gates. Changes to relevant inputs or methods make previous versions stale and preserve their original evidence.
+
+`calculation_content()` includes `dated-period-1` for results based on explicit fiscal dates. The six optional documented fields stay in the case and audit views. They have no active calculation consumer and are excluded from calculation and report reuse identities. Existing reports with the same legacy inputs and evidence can reopen across B.1.
 
 Schema v2 adds `ai_reports` and `ai_report_leases`. The service releases its transaction while a provider runs. The final short transaction verifies the lease, inserts the next immutable version and releases the lease. Report history uses a case and range index. Deletion clears the stored payload and preserves a minimal lineage record that blocks implicit reuse of that deleted version. New databases start at v2, and existing v1 databases require an explicit upgrade. [Report lifecycle and migration runbook](phase-2.0-llm.md#phase-202--saved-financial-reports)

@@ -5,63 +5,98 @@ import re
 import zipfile
 from collections import defaultdict
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from posixpath import normpath
 from calendar import month_abbr, month_name
 from typing import Literal
 
 import pandas as pd
+from defusedxml.ElementTree import fromstring
 from pydantic import BaseModel, ConfigDict, Field
 
 from openpyxl.utils import get_column_letter
+from openpyxl.xml.constants import XLSM, XLSX, XLTM, XLTX
 
-from .models import COLUMNS, FIELDS, METADATA, UNITS, CompanyCase, non_finite_amount, number
+from .models import COLUMNS, FIELDS, METADATA, SIGNED, UNITS, CompanyCase, non_finite_amount, normalize_amount, number
 
 MAX_ROWS = 5000
 MAX_COLUMNS = 320
 MAX_XLSX_ENTRIES = 3000
 MAX_XLSX_EXPANDED = 70_000_000
+MISSING = {"", "-", "--", "—", "–", "na", "n/a", "nil data", "nm", "not available", "#n/a"}
+FORMULA_OR_ERROR = re.compile(rb'<(?:[\w.-]+:)?f(?=[\s>/])|\bt=["\']e["\']')
 
 
 def label(value):
     return str(value).strip().lower().replace(" ", "_")
 
 
-def period_info(value):
+def period_details(value):
     if isinstance(value, (date, datetime)):
-        return value.year, value.month, False
+        return value.year, value.month, False, value.date() if isinstance(value, datetime) else value
     raw = str(value).strip()
     revised = bool(re.search(r"\b(?:restated|revised)\b", raw, re.I))
     clean = re.sub(r"\s*[([]?\b(?:restated|revised|audited)\b[)\]]?\s*", " ", raw, flags=re.I).strip()
     match = re.fullmatch(r"(?:FY\s*)?(\d{4})(?:\.0)?", clean, flags=re.I)
     if match:
-        return int(match[1]), None, revised
+        return int(match[1]), None, revised, None
     match = re.fullmatch(r"FY\s*(\d{2})", clean, flags=re.I)
     if match:
         year = int(match[1])
-        return year + (1900 if year >= 70 else 2000), None, revised
+        return year + (1900 if year >= 70 else 2000), None, revised, None
     match = re.fullmatch(r"([a-z]+)[ /-]+(\d{2}|\d{4})", clean, flags=re.I)
     if match:
         months = {name.lower(): i for names in (month_abbr, month_name) for i, name in enumerate(names) if i}
         if match[1].lower() in months:
             year = int(match[2]) + ((1900 if int(match[2]) >= 70 else 2000) if len(match[2]) == 2 else 0)
-            return year, months[match[1].lower()], revised
+            return year, months[match[1].lower()], revised, None
     match = re.fullmatch(r"(?:FY\s*)?(\d{4})\s*[-/]\s*(\d{2}|\d{4})", clean, flags=re.I)
     if match and (int(match[1]) + 1) % (100 if len(match[2]) == 2 else 10000) == int(match[2]):
-        return int(match[1]) + 1, None, revised
+        return int(match[1]) + 1, None, revised, None
     for format_ in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y", "%d %b %Y", "%b %d, %Y"):
         try:
             parsed = datetime.strptime(clean, format_)
-            return parsed.year, parsed.month, revised
+            return parsed.year, parsed.month, revised, parsed.date()
         except ValueError:
             continue
     raise ValueError("Unrecognized annual fiscal period")
+
+
+def period_info(value):
+    return period_details(value)[:3]
 
 
 def fiscal_year(value):
     return period_info(value)[0]
 
 
-def table_cases(frame, mapping, filename="", sheet="CSV", header=None, first_row=2, row_numbers=None):
+def source_amount(value, field, unit):
+    """Return normalized amount, finite source amount and availability reason."""
+    if value is None or str(value).strip().lower() in MISSING:
+        return None, None, None
+    if non_finite_amount(value):
+        return None, None, "non_finite"
+    raw = None
+    try:
+        raw = number(value)
+        if raw < 0 and field not in SIGNED:
+            return None, raw, "invalid_input"
+        return normalize_amount(raw, unit), raw, None
+    except ValueError:
+        return None, raw, "invalid_input"
+
+
+def mapped_source(value, field, unit, override=None, *, reject_invalid=True):
+    if override is not None:
+        value, issue = override
+        return None, None, None if value is None else str(value), issue
+    amount, raw, issue = source_amount(value, field, unit)
+    if reject_invalid and issue == "invalid_input":
+        raise ValueError(f"{FIELDS[field]} is not a usable monetary amount for this unit")
+    return amount, raw, None if value is None else str(value), issue
+
+
+def table_cases(frame, mapping, filename="", sheet="CSV", header=None, first_row=2, row_numbers=None, cell_issues=None):
     if not 1 <= len(frame) <= MAX_ROWS:
         raise ValueError("Provide between 1 and 5,000 data rows")
     missing = (set(METADATA) - {"sector"}) - mapping.keys()
@@ -69,6 +104,9 @@ def table_cases(frame, mapping, filename="", sheet="CSV", header=None, first_row
         raise ValueError("Map the metadata fields: " + ", ".join(sorted(missing)))
     if set(mapping) - set(COLUMNS) or any(type(i) is not int or not 0 <= i < frame.shape[1] for i in mapping.values()):
         raise ValueError("Invalid field mapping")
+    monetary_columns = [col for name, col in mapping.items() if name in FIELDS]
+    if len(monetary_columns) != len(set(monetary_columns)):
+        raise ValueError("Map each source column to at most one financial field")
     groups = defaultdict(list)
     info = {}
     for i, row in enumerate(frame.itertuples(index=False, name=None), 1):
@@ -82,28 +120,36 @@ def table_cases(frame, mapping, filename="", sheet="CSV", header=None, first_row
             raise ValueError(f"Data row {i}: company metadata changed within a symbol")
         info[key] = {**details, "symbol": key[1]}
         try:
-            year, month, restated = period_info(mapped["fiscal_year"])
-            month = int(mapped.get("end_month") or 0) or month
+            year, month, restated, exact_end = period_details(mapped["fiscal_year"])
+            selected_month = int(mapped.get("end_month") or 0) or None
+            if month and selected_month and month != selected_month:
+                raise ValueError("Closing month conflicts with the original fiscal period label")
+            month = selected_month or month
+            start, end = mapped.get("fiscal_start") or None, mapped.get("fiscal_end") or exact_end
+            if exact_end and end not in (exact_end, exact_end.isoformat()):
+                raise ValueError("Fiscal end date conflicts with the original fiscal period label")
             unit = str(mapped.get("unit") or "crores").strip().lower()
             if unit not in UNITS:
                 raise ValueError(f"Unknown reporting unit {unit}")
-            amounts, provenance = {}, {}
+            amounts, provenance, issues = {}, {}, {}
             for field in FIELDS.keys() & mapped.keys():
                 value = mapped[field]
-                invalid = non_finite_amount(value)
-                raw = None if invalid else number(value)
-                amounts[field] = value if invalid else raw * UNITS[unit] if raw is not None else None
+                col = mapping[field]
+                cell = f"{get_column_letter(col + 1)}{source_row}"
+                amounts[field], raw, raw_value, issue = mapped_source(value, field, unit, (cell_issues or {}).get(cell))
+                if issue:
+                    issues[field] = issue
                 if filename:
-                    col = mapping[field]
-                    provenance[field] = {"file": filename, "sheet": sheet, "cell": f"{get_column_letter(col + 1)}{source_row}",
+                    provenance[field] = {"file": filename, "sheet": sheet, "cell": cell,
                                          "label": str(header[col]) if header is not None else field, "unit": unit, "raw": raw,
-                                         "raw_value": str(value) if value is not None else None}
+                                         "raw_value": raw_value}
         except ValueError as exc:
             raise ValueError(f"Data row {i}: {exc}") from exc
         groups[key].append({"fiscal_year": year, "basis": str(mapped["basis"]), "source": str(mapped["source"]),
                             "currency": str(mapped.get("currency") or "INR").strip().upper(), "end_month": month,
+                            "fiscal_start": start, "fiscal_end": end,
                             "restated": restated or str(mapped.get("restated", "")).lower() in ("1", "true", "yes"),
-                            "amounts": amounts, "provenance": provenance})
+                            "amounts": amounts, "amount_issues": issues, "provenance": provenance})
     if not groups:
         raise ValueError("No company data was found")
     return [CompanyCase.model_validate({**info[key], "statements": rows}) for key, rows in groups.items()]
@@ -160,6 +206,47 @@ def sheet_frame(book, sheet, skip=0, take=MAX_ROWS + 1):
                          dtype=object, usecols=lambda col: isinstance(col, int) and col < MAX_COLUMNS)
 
 
+def workbook_cell_issues(content, filename, sheets):
+    """Record worksheet errors and uncached formulas without reading formula text into the app."""
+    if Path(filename).suffix.lower() != ".xlsx":
+        return {}
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        manifest = fromstring(archive.read("[Content_Types].xml"))
+        part_name = next((item.get("PartName") for item in manifest
+                          if item.get("ContentType") in (XLSX, XLSM, XLTX, XLTM) and item.get("PartName")), None)
+        work_part = PurePosixPath((part_name or "/xl/workbook.xml").lstrip("/"))
+        workbook = fromstring(archive.read(work_part.as_posix()))
+        relation_part = work_part.parent / "_rels" / (work_part.name + ".rels")
+        relations = fromstring(archive.read(relation_part.as_posix()))
+        parts = {item.attrib["Id"]: item.attrib["Target"] for item in relations if
+                 item.get("Type", "").endswith("/worksheet") and item.get("TargetMode") != "External"}
+        result = {}
+        for sheet in workbook.findall("./{*}sheets/{*}sheet"):
+            name = sheet.attrib["name"]
+            relationship = next((value for attr, value in sheet.attrib.items() if attr.endswith("}id")), None)
+            if name not in sheets or relationship not in parts:
+                continue
+            target = parts[relationship]
+            part = normpath((work_part.parent / target).as_posix()).lstrip("/")
+            xml = archive.read(part)
+            if not FORMULA_OR_ERROR.search(xml):
+                continue
+            issues = {}
+            for cell in fromstring(xml).findall("./{*}sheetData/{*}row/{*}c"):
+                coordinate = cell.get("r")
+                match = re.fullmatch(r"[A-Z]{1,3}([1-9][0-9]*)", coordinate or "")
+                if not match or int(match[1]) > MAX_ROWS:
+                    continue
+                value = cell.findtext("{*}v")
+                if cell.find("{*}f") is not None and not value and cell.find("{*}is") is None:
+                    issues[coordinate] = (None, "missing_formula_cache")
+                elif cell.get("t") == "e":
+                    issues[coordinate] = (value, None if str(value).lower() in MISSING else "invalid_input")
+            if issues:
+                result[name] = issues
+        return result
+
+
 def json_text(value):
     return "" if value is None else str(value)
 
@@ -189,6 +276,8 @@ class PeriodMap(BaseModel):
     currency: str = "INR"
     unit: str = "crores"
     end_month: int | None = None
+    fiscal_start: date | None = None
+    fiscal_end: date | None = None
 
 
 class FieldRow(BaseModel):
@@ -217,8 +306,10 @@ def excel_cases(content, filename, raw_mapping):
             mapping = TableMapping.model_validate(data)
             frame = sheet_frame(book, mapping.sheet, mapping.header_row, MAX_ROWS + 1)
             headers = sheet_frame(book, mapping.sheet, mapping.header_row - 1, 1)
+            issues = workbook_cell_issues(content, filename, {mapping.sheet})
             return table_cases(frame, mapping.columns, filename, mapping.sheet,
-                               (headers.iloc[0].tolist() + [""] * frame.shape[1]) if len(headers) else None, mapping.header_row + 1)
+                               (headers.iloc[0].tolist() + [""] * frame.shape[1]) if len(headers) else None,
+                               mapping.header_row + 1, cell_issues=issues.get(mapping.sheet))
         mapping = StatementMapping.model_validate(data)
         if not mapping.field_rows or set(mapping.field_rows) - FIELDS.keys():
             raise ValueError("Map at least one valid financial field")
@@ -226,9 +317,11 @@ def excel_cases(content, filename, raw_mapping):
         for field in mapping.field_rows.values():
             max_rows[field.sheet] = max(max_rows[field.sheet], field.row)
         sheets = {name: sheet_frame(book, name, take=rows) for name, rows in max_rows.items()}
+        cell_issues = workbook_cell_issues(content, filename, sheets)
         result = []
         for period in mapping.periods:
-            amounts, provenance = {}, {}
+            amounts, provenance, issues = {}, {}, {}
+            used_cells = set()
             if period.unit not in UNITS:
                 raise ValueError("Unknown reporting unit")
             for key, field in mapping.field_rows.items():
@@ -237,13 +330,18 @@ def excel_cases(content, filename, raw_mapping):
                 if col is None or col < 1 or col > MAX_COLUMNS:
                     raise ValueError(f"Select a value column for {field.sheet} in FY{period.fiscal_year}")
                 value = frame.iat[field.row - 1, col - 1] if field.row <= len(frame) and col <= frame.shape[1] else None
-                invalid = non_finite_amount(value)
-                raw = None if invalid else number(value)
-                amounts[key] = value if invalid else raw * UNITS[period.unit] if raw is not None else None
-                provenance[key] = {"file": filename, "sheet": field.sheet, "cell": f"{get_column_letter(col)}{field.row}",
+                cell = f"{get_column_letter(col)}{field.row}"
+                if (field.sheet, cell) in used_cells:
+                    raise ValueError("Map each source cell to at most one financial field")
+                used_cells.add((field.sheet, cell))
+                amounts[key], raw, raw_value, issue = mapped_source(value, key, period.unit, cell_issues.get(field.sheet, {}).get(cell))
+                if issue:
+                    issues[key] = issue
+                provenance[key] = {"file": filename, "sheet": field.sheet, "cell": cell,
                                    "label": str(frame.iat[field.row - 1, 0]) if field.row <= len(frame) else key,
-                                   "unit": period.unit, "raw": raw, "raw_value": str(value) if value is not None else None}
-            result.append({**period.model_dump(exclude={"columns", "unit"}), "amounts": amounts, "provenance": provenance})
+                                   "unit": period.unit, "raw": raw, "raw_value": raw_value}
+            result.append({**period.model_dump(exclude={"columns", "unit"}), "amounts": amounts, "amount_issues": issues,
+                           "provenance": provenance})
         return [CompanyCase.model_validate({**mapping.model_dump(include={"company", "symbol", "universe", "sector"}), "statements": result})]
 
 

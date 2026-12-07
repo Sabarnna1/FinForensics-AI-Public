@@ -80,8 +80,9 @@ export function WorkbookForm({ catalog, saved }: { catalog: FieldCatalog; saved:
       fillCompany(companies.length === 1 ? companies[0]! : "");
       if (companies.length > 1) setError("Different company labels were detected. Check the files belong to the same company before proceeding.");
       setSelection(Object.fromEntries(found.map(block => [block.id, {
-        id: block.id, selected: Object.keys(block.mapping).length > 0, basis: block.basis ?? "", currency: block.currency ?? block.suggested_currency ?? "",
-        unit: block.unit ?? block.suggested_unit ?? "", periods: block.periods.map(period => period.position), mapping: block.mapping
+        id: block.id, selected: Object.keys(block.mapping).length > 0 && block.periods.some(period => !period.scope_conflict),
+        basis: block.basis ?? "", currency: block.currency ?? block.suggested_currency ?? "",
+        unit: block.unit ?? block.suggested_unit ?? "", periods: block.periods.filter(period => !period.scope_conflict).map(period => period.position), mapping: block.mapping
       }])));
     } catch (error) { setError((error as Error).message); } finally { setPhase("ready"); }
   }
@@ -191,9 +192,9 @@ export function WorkbookForm({ catalog, saved }: { catalog: FieldCatalog; saved:
             </div>
             <fieldset><legend>Fiscal periods</legend><div className="period-options">
               {block.periods.map(period => <label className="checkbox" key={period.position}>
-                <input type="checkbox" disabled={!item.selected} checked={item.periods.includes(period.position)}
+                <input type="checkbox" disabled={!item.selected || period.scope_conflict} checked={item.periods.includes(period.position)}
                   onChange={event => update(block.id, { periods: event.target.checked ? [...item.periods, period.position] : item.periods.filter(pos => pos !== period.position) })}/>
-                {period.label}
+                {period.label}{period.scope_conflict && " · Conflicting scope"}
               </label>)}
             </div></fieldset>
             <div className="mapping-list">
@@ -203,7 +204,9 @@ export function WorkbookForm({ catalog, saved }: { catalog: FieldCatalog; saved:
                   if (event.target.value === "") delete mapping[field]; else mapping[field] = Number(event.target.value);
                   update(block.id, { mapping });
                 }}><option value="">Unmapped</option>{Object.entries(block.lines).map(([position, label]) =>
-                  <option key={position} value={position}>{source(Number(position))} · {label}</option>)}</select>
+                  <option key={position} value={position} disabled={Object.entries(item.mapping).some(([other, used]) => other !== field && used === Number(position))}>
+                    {source(Number(position))} · {label}</option>)}</select>
+                {!!block.ambiguous_fields?.[field]?.length && <small>Review {block.ambiguous_fields[field].map(source).join(", ")}.</small>}
               </label>)}
             </div>
           </div>

@@ -3,8 +3,8 @@
 from functools import cache
 from math import isfinite
 
-from .analysis import reconcile
-from .models import FIELDS
+from .analysis import Issue, multiply, numeric, ratio, reconcile
+from .models import FIELDS, different_exact_period
 
 
 def compare_field(field, previous, current):
@@ -32,8 +32,11 @@ def compare_field(field, previous, current):
         reason = "current_unavailable"
     elif previous.end_month != current.end_month:
         reason = "different_fiscal_close"
+    elif different_exact_period(previous, current):
+        reason = "different_fiscal_interval"
     elif old is None or new is None:
-        reason = "non_finite" if old_issue or new_issue else "missing_amount"
+        reason = ("non_finite" if "non_finite" in (old_issue, new_issue) else
+                  "unavailable_input" if old_issue or new_issue else "missing_amount")
     else:
         delta = new - old
         if not isfinite(delta):
@@ -41,10 +44,9 @@ def compare_field(field, previous, current):
         elif old <= 0:
             reason = "zero_baseline" if old == 0 else "negative_baseline"
         else:
-            percentage = (delta / old) * 100
-            reason = None
-            if not isfinite(percentage):
-                percentage, reason = None, "non_finite"
+            value = multiply(ratio(delta, old), 100)
+            percentage = numeric(value)
+            reason = value.value if isinstance(value, Issue) else None
     return {"field": field, "label": FIELDS[field], "change": change, "previous": old, "current": new,
             "previous_source": old_source, "current_source": new_source, "previous_reason_code": old_issue,
             "current_reason_code": new_issue, "absolute_change": delta, "percentage_change": percentage,

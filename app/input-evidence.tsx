@@ -1,5 +1,9 @@
 import { currency, type FinancialInput } from "./api";
 
+export const inputIssueLabels = {
+  non_finite: "Non-finite input", invalid_input: "Invalid source amount", missing_formula_cache: "Formula has no cached value"
+};
+
 export function Inputs({ entries }: { entries: FinancialInput[] }) {
   return <div className="table-scroll"><table className="data-table">
     <thead><tr><th>Required field</th><th>FY</th><th>Value</th><th>Mapping and source</th></tr></thead>

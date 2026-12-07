@@ -368,12 +368,12 @@ export default function Dashboard() {
                   rangeStart={start} rangeEnd={end} synthetic={synthetic}/> :
                   <DigitPanel result={selectedDigits ?? null} synthetic={synthetic} onAdd={() => setDialog("digits")}/>}
               </>}
-              {tab === "inputs" && <StatementEvidence periods={statements} financial={catalog?.financial ?? {}}/>}
+              {tab === "inputs" && <StatementEvidence periods={statements} financial={catalog?.financial ?? {}} documented={catalog?.documented ?? {}}/>}
               {tab === "ai" && <AnalystPanel key={JSON.stringify([active.id, synthetic, active.analysis.series, start, period.year, revision])}
                 caseId={active.id} company={active.case.company} selection={{ synthetic, series: active.analysis.series,
                   start: Math.max(start ?? availableYears[0], period.year - 2), end: period.year }}/>}
               {tab === "audit" && !synthetic && <RevisionHistory key={active.id + active.analysis.series + period.year}
-                company={active} year={period.year}/>}
+                company={active} year={period.year} documented={catalog?.documented ?? {}}/>}
             </>}
           </section>}
         </>}

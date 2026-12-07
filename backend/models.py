@@ -1,5 +1,6 @@
-from math import isfinite
+from math import isclose, isfinite
 from datetime import date
+from decimal import Decimal
 from typing import Literal
 import re
 
@@ -36,10 +37,21 @@ FIELDS = {
 SIGNED = {"profit", "continuing_profit", "operating_cash_flow", "equity", "reported_pbt", "tax_expense", "cash_change",
           "owners_equity", "minority_interest", "retained_earnings", "reserves_and_surplus", "reported_ebit"}
 METADATA = ["symbol", "company", "universe", "sector", "fiscal_year", "basis", "source"]
-OPTIONAL_METADATA = ["currency", "unit", "end_month", "restated"]
+OPTIONAL_METADATA = ["currency", "unit", "end_month", "restated", "fiscal_start", "fiscal_end"]
 COLUMNS = [*METADATA, *OPTIONAL_METADATA, *FIELDS]
 UNITS = {"units": 1e-7, "thousands": 1e-4, "lakhs": .01, "millions": .1, "crores": 1, "billions": 100}
 Unit = Literal["units", "thousands", "lakhs", "millions", "crores", "billions"]
+AmountIssue = Literal["non_finite", "invalid_input", "missing_formula_cache"]
+DocumentedField = Literal["cash_interest_paid_total", "cash_interest_paid_in_cfo", "cash_taxes_in_cfo",
+                          "contract_assets", "trade_receivables_gross", "receivables_over_six_months"]
+DOCUMENTED_FIELDS: dict[DocumentedField, str] = {
+    "cash_interest_paid_total": "Total cash interest paid",
+    "cash_interest_paid_in_cfo": "Cash interest paid within operating cash flow",
+    "cash_taxes_in_cfo": "Net cash income taxes within operating cash flow",
+    "contract_assets": "Contract assets",
+    "trade_receivables_gross": "Gross trade receivables before allowances",
+    "receivables_over_six_months": "Gross receivables aged more than six months",
+}
 
 
 def non_finite_amount(value):
@@ -75,7 +87,53 @@ def number(value):
         raise ValueError("Expected a monetary amount") from exc
     if not isfinite(amount) or abs(amount) > 1e15:
         raise ValueError("Amount must be finite and at most 10^15")
+    if amount == 0 and isinstance(value, str) and re.search(r"[1-9]", re.split(r"[Ee]", value, maxsplit=1)[0]):
+        raise ValueError("A nonzero amount is too small to represent")
     return amount
+
+
+def normalize_amount(raw, unit):
+    amount = number(raw * UNITS[unit])
+    if amount == 0 and raw != 0:
+        raise ValueError("A nonzero amount is too small after unit conversion")
+    return amount
+
+
+def same_amount(left, right):
+    # The relative tolerance accommodates unit conversion, without treating a small value as zero.
+    return isclose(left, right, rel_tol=1e-12, abs_tol=0)
+
+
+def different_exact_period(left, right):
+    return any(a is not None and b is not None and a != b for a, b in (
+        (left.fiscal_start, right.fiscal_start), (left.fiscal_end, right.fiscal_end)))
+
+
+class DocumentedAmount(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    raw: float
+    unit: Unit
+    reference: str = Field(min_length=1, max_length=500, description="Exact source and note, page or cell for this reporting period")
+
+    @field_validator("raw", mode="before", json_schema_input_type=float | str)
+    @classmethod
+    def validate_raw(cls, raw):
+        amount = number(raw)
+        if amount is None:
+            raise ValueError("Enter a reported amount or leave the documented input absent")
+        return amount
+
+    @model_validator(mode="after")
+    def validate_normalization(self):
+        normalize_amount(self.raw, self.unit)
+        return self
+
+    @property
+    def crores(self):
+        return self.raw * UNITS[self.unit]
+
+    def decimal_crores(self):
+        return Decimal(str(self.raw)) * Decimal(str(UNITS[self.unit]))
 
 
 class SourceCell(BaseModel):
@@ -106,14 +164,17 @@ class Statement(BaseModel):
     basis: Literal["Consolidated", "Standalone"]
     source: str = Field(min_length=1, max_length=2000)
     amounts: dict[str, float | None] = Field(default_factory=dict)
-    amount_issues: dict[str, Literal["non_finite"]] = Field(default_factory=dict)
+    amount_issues: dict[str, AmountIssue] = Field(default_factory=dict)
     currency: str = Field(default="INR", pattern=r"^[A-Z]{3}$")
     end_month: int | None = Field(default=None, ge=1, le=12)
+    fiscal_start: date | None = Field(default=None, exclude_if=lambda value: value is None)
+    fiscal_end: date | None = Field(default=None, exclude_if=lambda value: value is None)
     restated: bool = False
     provenance: dict[str, SourceCell] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
     observations: list[StatementObservation] = Field(default_factory=list)
     market_equity: MarketEquity | None = None
+    documented_inputs: dict[DocumentedField, DocumentedAmount | None] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
     @model_validator(mode="before")
     @classmethod
@@ -139,10 +200,29 @@ class Statement(BaseModel):
         return self.series, self.fiscal_year
 
     @model_validator(mode="after")
-    def validate_market_date(self):
+    def validate_period_scope(self):
+        if self.fiscal_end is not None:
+            if self.fiscal_end.year != self.fiscal_year or self.end_month not in (None, self.fiscal_end.month):
+                raise ValueError("The fiscal end date must match the fiscal year and closing month")
+            self.end_month = self.fiscal_end.month
+        if self.fiscal_start is not None and (self.fiscal_end is None or self.fiscal_start > self.fiscal_end):
+            raise ValueError("A fiscal start date requires a fiscal end date on or after it")
         if self.market_equity and (self.market_equity.as_of.year != self.fiscal_year or
                                    self.end_month is None or self.market_equity.as_of.month != self.end_month):
             raise ValueError("Market equity needs a source and an as-of date in the confirmed fiscal closing month")
+        return self
+
+    @model_validator(mode="after")
+    def validate_input_evidence(self):
+        if any(field not in FIELDS or self.amounts.get(field) is not None for field in self.amount_issues):
+            raise ValueError("An input issue requires an unavailable canonical amount")
+        for field, item in self.documented_inputs.items():
+            if item is not None and item.raw < 0 and field != "cash_taxes_in_cfo":
+                raise ValueError(f"{DOCUMENTED_FIELDS[field]} must be a nonnegative reported amount")
+        total = self.documented_inputs.get("cash_interest_paid_total")
+        operating = self.documented_inputs.get("cash_interest_paid_in_cfo")
+        if total is not None and operating is not None and operating.decimal_crores() > total.decimal_crores():
+            raise ValueError("Cash interest within operating cash flow cannot exceed total cash interest paid")
         return self
 
     @field_validator("amounts", mode="before", json_schema_input_type=dict[str, float | str | None])

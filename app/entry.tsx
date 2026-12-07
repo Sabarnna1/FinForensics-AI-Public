@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { API, json, request, upload, type AltmanVariant, type Basis, type CompanyCase, type CompanyMeta, type CompanyType, type Detail, type FieldCatalog, type Preview, type SaveCase, type Summary } from "./api";
 import { Icon } from "./icons";
 import { blankMeta, MetaFields, reportingUnits, WorkbookForm } from "./workbook";
+import type { components } from "./api.generated";
 
 const metadataLabels: Record<string, string> = {
   symbol: "Ticker / case symbol", company: "Company name", universe: "Universe", sector: "Sector",
@@ -24,19 +25,34 @@ export function Modal({ title, children, close }: { title: string; children: Rea
 }
 
 const defaultYear = new Date().getFullYear();
+type DocumentedUnit = components["schemas"]["DocumentedAmount-Input"]["unit"];
+type DocumentedDraft = { raw: string; unit: DocumentedUnit; reference: string };
+const emptyDocumented: DocumentedDraft = { raw: "", unit: "crores", reference: "" };
 type ManualPeriod = { year: number; basis: Basis; currency: string; month: number | null; source: string; restated: boolean; amounts: Record<string, string>;
-  market: string; marketDate: string; marketSource: string };
+  market: string; marketDate: string; marketSource: string; fiscalStart: string; fiscalEnd: string;
+  documented: Record<string, DocumentedDraft> };
 
 function manualPeriods(existing?: CompanyCase): ManualPeriod[] {
   return (existing?.statements ?? []).map(row => ({
     year: row.fiscal_year, basis: row.basis, currency: row.currency, month: row.end_month, source: row.source, restated: row.restated,
     market: row.market_equity ? String(row.market_equity.value) : "", marketDate: row.market_equity?.as_of ?? "", marketSource: row.market_equity?.source ?? "",
+    fiscalStart: row.fiscal_start ?? "", fiscalEnd: row.fiscal_end ?? "",
+    documented: Object.fromEntries(Object.entries(row.documented_inputs ?? {}).map(([key, item]) => [key, { ...item, raw: String(item.raw) }])),
     amounts: Object.fromEntries(Object.entries(row.amounts).map(([key, value]) => [key, value == null ? "" : String(value)]))
   })).sort((a, b) => b.year - a.year || a.basis.localeCompare(b.basis));
 }
 
 function emptyPeriod(year: number, basis: Basis = "Consolidated", currency = "INR"): ManualPeriod {
-  return { year, basis, currency, month: null, source: "", restated: false, amounts: {}, market: "", marketDate: "", marketSource: "" };
+  return { year, basis, currency, month: null, source: "", restated: false, amounts: {}, market: "", marketDate: "", marketSource: "",
+    fiscalStart: "", fiscalEnd: "", documented: {} };
+}
+
+function changedFiscalInterval(previous: ManualPeriod | undefined, current: ManualPeriod) {
+  return previous != null && Boolean(
+    previous.month && current.month && previous.month !== current.month ||
+    previous.fiscalStart && current.fiscalStart && previous.fiscalStart !== current.fiscalStart ||
+    previous.fiscalEnd && current.fiscalEnd && previous.fiscalEnd !== current.fiscalEnd
+  );
 }
 
 function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?: CompanyCase; saved: (id: string) => void }) {
@@ -50,8 +66,14 @@ function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?
   const [busy, setBusy] = useState(false);
   const period = periods[selected];
   const original = manualPeriods(existing);
+  const originalPeriod = (item: ManualPeriod) => original.find(row => row.year === item.year && row.basis === item.basis && row.currency === item.currency);
+  const replacesInterval = periods.some(item => changedFiscalInterval(originalPeriod(item), item));
   function change(next: Partial<ManualPeriod>) {
+    if (next.fiscalStart !== undefined || next.fiscalEnd !== undefined || next.month !== undefined) setReplace(false);
     setPeriods(rows => rows.map((row, index) => index === selected ? { ...row, ...next } : row));
+  }
+  function changeDocumented(field: string, next: Partial<DocumentedDraft>) {
+    change({ documented: { ...period.documented, [field]: { ...(period.documented[field] ?? emptyDocumented), ...next } } });
   }
   function addYear() {
     const next = Math.min(2199, Math.max(defaultYear, period.year, ...periods.map(row => row.year)) + 1);
@@ -62,20 +84,33 @@ function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?
     event.preventDefault();
     setError(""); setBusy(true);
     try {
-      const populated = periods.filter(item => item.source.trim() || item.market.trim() || Object.values(item.amounts).some(value => value.trim()));
+      const populated = periods.filter(item => item.source.trim() || item.market.trim() || item.fiscalEnd || item.fiscalStart ||
+        Object.values(item.amounts).some(value => value.trim()) || Object.values(item.documented).some(value => value.raw.trim() || value.reference.trim()));
       if (!populated.length || populated.some(item => !item.source.trim())) throw new Error("Enter a filing reference for every populated fiscal year.");
       if (populated.some(item => (item.market || item.marketDate || item.marketSource) && !(Number(item.market) > 0 && item.marketDate && item.marketSource.trim())))
         throw new Error("Enter a positive market equity amount, as-of date and source, or clear all three market fields.");
       if (!replace && populated.some(item => {
-        const old = original.find(row => row.year === item.year && row.basis === item.basis && row.currency === item.currency);
+        const old = originalPeriod(item);
         return old && Object.entries(item.amounts).some(([field, value]) => !value.trim() && old.amounts[field]?.trim());
       })) throw new Error("Confirm a revision before clearing a previously saved amount.");
       const result = await request<Detail>("/api/cases?replace=" + replace, json("POST", { ...meta, company_type: companyType, altman_variant: variant || null, statements: populated.map(item => {
-        const old = original.find(row => row.year === item.year && row.basis === item.basis && row.currency === item.currency);
+        const old = originalPeriod(item);
+        const newInterval = changedFiscalInterval(old, item);
+        if (newInterval && !replace) throw new Error("Confirm the revised fiscal interval and the source of each figure before saving.");
         const marketChanged = old ? old.market !== item.market || old.marketDate !== item.marketDate || old.marketSource !== item.marketSource : !!item.market;
+        if (!newInterval && (old?.fiscalEnd && !item.fiscalEnd || old?.fiscalStart && !item.fiscalStart))
+          throw new Error("Replace saved exact fiscal dates with documented dates for the revised period.");
+        const documented = Object.fromEntries(Object.entries(item.documented).flatMap<[string, DocumentedDraft | null]>(([field, value]) => {
+          const previous = old?.documented[field];
+          if (!value.raw.trim()) return previous ? [[field, null]] : [];
+          if (!value.reference.trim()) throw new Error("Enter a source reference for " + catalog.documented[field] + ".");
+          return !newInterval && previous?.raw === value.raw && previous?.unit === value.unit && previous?.reference === value.reference ? [] : [[field, value]];
+        }));
         return { fiscal_year: item.year, basis: item.basis, currency: item.currency, end_month: item.month, source: item.source, restated: item.restated,
-          ...(marketChanged ? { market_equity: item.market ? { value: Number(item.market), as_of: item.marketDate, source: item.marketSource } : null } : {}),
-          amounts: Object.fromEntries(Object.entries(item.amounts).filter(([field, value]) => !old || value !== old.amounts[field])) };
+          ...(item.fiscalEnd ? { fiscal_end: item.fiscalEnd, fiscal_start: item.fiscalStart || null } : {}),
+          ...(Object.keys(documented).length ? { documented_inputs: documented } : {}),
+          ...(newInterval || marketChanged ? { market_equity: item.market ? { value: Number(item.market), as_of: item.marketDate, source: item.marketSource } : null } : {}),
+          amounts: Object.fromEntries(Object.entries(item.amounts).filter(([field, value]) => newInterval || !old || value !== old.amounts[field])) };
       }) } satisfies SaveCase));
       saved(result.id);
     } catch (error) { setError((error as Error).message); } finally { setBusy(false); }
@@ -121,9 +156,37 @@ function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?
       <label>Filing reference<input placeholder="Document / page" value={period.source} onChange={e => change({ source: e.target.value })}/></label>
       <label className="checkbox"><input type="checkbox" checked={period.restated} onChange={e => change({ restated: e.target.checked })}/> Mark as restated</label>
     </div>
+    <details className="panel-details">
+      <summary>Exact fiscal dates</summary>
+      <div className="meta-grid">
+        <label>Fiscal period start<input type="date" value={period.fiscalStart} onChange={e => change({ fiscalStart: e.target.value })}/></label>
+        <label>Fiscal period end<input type="date" value={period.fiscalEnd} onChange={e => {
+          const end = e.target.value;
+          change({ fiscalEnd: end, month: end ? Number(end.slice(5, 7)) : period.month });
+        }}/></label>
+      </div>
+    </details>
+    <details className="panel-details">
+      <summary>Optional documented inputs</summary>
+      <p>Use an exact reported amount and a source page, note or cell for this period. These inputs are stored as evidence for review.</p>
+      {Object.entries(catalog.documented ?? {}).map(([field, label]) => {
+        const item = period.documented[field] ?? emptyDocumented;
+        return <fieldset key={field}><legend>{label}</legend><div className="meta-grid">
+          <label>Reported amount<input inputMode="decimal" aria-label={label} value={item.raw} onChange={e => changeDocumented(field, { raw: e.target.value })}/></label>
+          <label>Source unit<select aria-label={label + " source unit"} value={item.unit} onChange={e => changeDocumented(field, { unit: e.target.value as DocumentedUnit })}>
+            {reportingUnits.map(unit => <option key={unit}>{unit}</option>)}
+          </select></label>
+          <label>Source reference<input aria-label={label + " source reference"} value={item.reference} maxLength={500}
+            onChange={e => changeDocumented(field, { reference: e.target.value })}/></label>
+        </div></fieldset>;
+      })}
+    </details>
     <div className="mapping-list">{Object.entries(catalog.financial).map(([key, name]) => <label key={key}>{name}
       <input inputMode="decimal" placeholder="—" value={period.amounts[key] ?? ""} onChange={e => change({ amounts: { ...period.amounts, [key]: e.target.value } })}/></label>)}</div>
-    <label className="checkbox"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)}/> Apply conflicting amounts as a revision and archive the previous period.</label>
+    {replacesInterval && <p className="review-note">A changed fiscal interval replaces the saved period. Verify every amount and source against the new dates and clear any values outside that interval.</p>}
+    <label className="checkbox"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)}/>
+      {replacesInterval ? "Apply the reviewed fiscal interval and all entered figures, and archive the previous period."
+        : "Apply conflicting amounts as a revision and archive the previous period."}</label>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="form-actions"><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save and analyze"}</button></div>
   </form>;

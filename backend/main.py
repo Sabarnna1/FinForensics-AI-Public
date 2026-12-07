@@ -40,7 +40,7 @@ from .caching import AnalysisCache, statement_content
 from .demo import demo_cases
 from .imports import csv_cases, csv_digit_values, excel_cases, excel_digit_values, preview_excel
 from .local_access import BrowserWriteOrigin
-from .models import COLUMNS, FIELDS, METADATA, OPTIONAL_METADATA, CompanyCase, DigitSample, non_finite_amount
+from .models import COLUMNS, DOCUMENTED_FIELDS, FIELDS, METADATA, OPTIONAL_METADATA, CompanyCase, DigitSample, non_finite_amount
 from .store import PeriodConflict, Repository, case_id, read_sample
 from .store_schema import DatabaseError, sqlite
 from .staging import StagingError, StagingLimits, WorkbookStaging
@@ -224,7 +224,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
 
     @application.get("/api/fields", response_model=api.FieldCatalog)
     def fields():
-        return {"metadata": METADATA, "optional_metadata": OPTIONAL_METADATA, "financial": FIELDS}
+        return {"metadata": METADATA, "optional_metadata": OPTIONAL_METADATA, "financial": FIELDS, "documented": DOCUMENTED_FIELDS}
 
     def analyzer(synthetic):
         return lambda case, **options: cache.analyze(case, **options, synthetic=synthetic)
@@ -458,7 +458,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     def save_case(case: CompanyCase, replace: bool = False):
         try:
             saved = repository.store([case], merge=True, replace=replace, clear_missing=replace, projection="detail")[0]
-        except PeriodConflict as exc:
+        except ValueError as exc:
             raise import_error(exc) from exc
         cache.changed()
         return case_detail(saved, False, analyzer=analyzer(False))
@@ -621,12 +621,12 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
         if kind == "digits.csv":
             return downloadable("amount\r\n", "finforensics-digit-sample.csv", "text/csv; charset=utf-8")
         example = next(iter(demo.values()))
-        rows = [COLUMNS] + ([] if blank else [
-            [example.symbol, example.company, example.universe, example.sector, statement.fiscal_year,
-             statement.basis, statement.source, statement.currency, "crores", statement.end_month, statement.restated,
-             *(statement.amounts.get(field) for field in FIELDS)]
-            for statement in sorted(example.statements, key=lambda value: value.fiscal_year, reverse=True)
-        ])
+        rows = [COLUMNS]
+        if not blank:
+            issuer = example.model_dump(include={"symbol", "company", "universe", "sector"})
+            for statement in sorted(example.statements, key=lambda value: value.fiscal_year, reverse=True):
+                values = {**issuer, **statement.model_dump(include=set(COLUMNS)), "unit": "crores", **statement.amounts}
+                rows.append([values.get(column) for column in COLUMNS])
         if kind == "financials.csv":
             csv_file = io.StringIO()
             csv.writer(csv_file).writerows(rows)

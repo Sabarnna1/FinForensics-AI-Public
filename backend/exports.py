@@ -7,7 +7,7 @@ from openpyxl import Workbook
 from openpyxl.cell.cell import ERROR_CODES
 
 from .analysis import analyze, history_series
-from .models import FIELDS
+from .models import DOCUMENTED_FIELDS, FIELDS
 
 CSV_MEDIA = "text/csv"
 XLSX_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -92,6 +92,14 @@ def export_case(case, format_, series=None, start=None, end=None, synthetic=Fals
             predecessor = years.get(period["prior_year"])
             context = {"year": year, "prior_year": period["prior_year"], "filing": row.source,
                        "prior_filing": predecessor.source if predecessor else None}
+            if row.fiscal_end is not None:
+                add("Fiscal period", basis, currency, **context, id="FISCAL_DATES",
+                    explanation=f"Start {row.fiscal_start or 'unavailable'} · End {row.fiscal_end}")
+            for field, item in row.documented_inputs.items():
+                if item is not None:
+                    add("Documented input", basis, currency, year=year, id=field, label=DOCUMENTED_FIELDS[field],
+                        value=item.crores, unit="crores", source_unit=item.unit, raw_amount=item.raw, filing=item.reference,
+                        status="Evidence only")
             model = period["beneish"]
             add("Beneish", basis, currency, **context, id="M_SCORE", value=model["score"], threshold=model["threshold"],
                 direction="above", flagged=model["flagged"], status=model["status"], explanation="FAL model requires all eight components",
@@ -178,6 +186,19 @@ def export_revisions(report):
         for field, label in (("source", "Source as saved"), ("end_month", "Fiscal closing month"),
                              ("restated", "Stored restated marker")):
             write("metadata", field, label, None, previous[field], current[field] if current else None)
+        for field, label in (("fiscal_start", "Disclosed fiscal start"), ("fiscal_end", "Disclosed fiscal end")):
+            old, new = previous.get(field), (current or {}).get(field)
+            if old is not None or new is not None:
+                write("metadata", field, label, None, old, new)
+        old_inputs = previous.get("documented_inputs", {})
+        new_inputs = (current or {}).get("documented_inputs", {})
+        for field in DOCUMENTED_FIELDS:
+            if field not in old_inputs and field not in new_inputs:
+                continue
+            old, new = old_inputs.get(field) or {}, new_inputs.get(field) or {}
+            for attr in ("raw", "unit", "reference"):
+                write("documented_input", f"{field}_{attr}", f"{DOCUMENTED_FIELDS[field]} ({attr})",
+                      None, old.get(attr), new.get(attr))
         for field in ("value", "as_of", "source"):
             old = previous["market_equity"] or {}
             new = (current["market_equity"] if current else None) or {}

@@ -17,7 +17,7 @@ from .brief_contracts import (
     DeterministicBrief, ReportMode, SavedBrief,
 )
 from .brief_evidence import prepare_evidence, provider_input
-from .caching import financial_version, identity, inference_version
+from .caching import calculation_content, financial_version, identity, inference_version
 from .providers import BriefError, completion_payload, response_format
 from .store import ReportStore
 from .store_schema import sqlite
@@ -56,7 +56,7 @@ def report_source(case, result, synthetic):
     years = set(evidence.years)
     previous_years = {period["prior_year"] for period in result["periods"]} - years - {None}
     rows = sorted((row for row in case.statements if row.series == series), key=lambda row: row.fiscal_year)
-    inputs = [row.model_dump(mode="json", exclude={"observations"} if row.fiscal_year in previous_years else None)
+    inputs = [calculation_content(row, include_observations=row.fiscal_year not in previous_years)
               for row in rows if row.fiscal_year in years | previous_years]
     samples = sorted((sample for sample in case.samples if sample.fiscal_year in years
                       and (sample.basis, sample.currency) == (evidence.basis, evidence.currency)),

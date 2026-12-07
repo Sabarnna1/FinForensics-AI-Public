@@ -109,6 +109,18 @@ def statement_content(row):
     return row.model_dump(mode="json", exclude={"observations"}) if row is not None else None
 
 
+def calculation_content(row, *, include_observations=False):
+    if row is None:
+        return None
+    excluded = {"documented_inputs"}
+    if not include_observations:
+        excluded.add("observations")
+    content = row.model_dump(mode="json", exclude=excluded)
+    if row.fiscal_end is not None:
+        content["dated_period_policy"] = analysis.DATED_PERIOD_POLICY_VERSION
+    return content
+
+
 class AnalysisCache:
     def __init__(self, enabled=True):
         self.enabled = enabled
@@ -171,7 +183,7 @@ class AnalysisCache:
 
         def period(current, prior, issuer):
             return self._json(self.periods,
-                lambda: identity(scope, method, metadata, statement_content(current), statement_content(prior)),
+                lambda: identity(scope, method, metadata, calculation_content(current), calculation_content(prior)),
                 lambda: analysis.analyze_period(current, prior, issuer))
 
         return analysis.analyze(case, include_digits, series, start, end, period_analyzer=period,

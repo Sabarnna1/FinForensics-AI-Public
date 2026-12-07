@@ -20,6 +20,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Quantitative screens | Beneish M-Score, Altman Z-score variants, earnings quality and historical signals |
 | Statistical analysis | Benford digit frequencies and KS analysis; inferential testing requires a suitable reviewed sample |
 | Historical analysis | Dynamic fiscal-year ranges, separate reporting series, missing-input diagnostics |
+| Financial input safeguards | Optional source-backed cash-flow and receivables facts, exact fiscal dates when disclosed, and reviewed mappings for competing source rows |
 | Auditability | Source-cell provenance, archived revisions and CSV/Excel exports |
 | AI Financial Analyst | Opt-in Groq interpretation with validated evidence citations and versioned local report history on SQLite v2 |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
@@ -111,7 +112,7 @@ The repository is currently private; cloning requires authorised access. Default
 1. Open **Add financials → Original workbooks** and upload one issuer's financial workbooks.
 2. Review mappings, units, fiscal periods and reporting basis. Confirm the import within the staging window (15 minutes by default).
 3. Select the reporting series, historical range and review year.
-4. Inspect financial signals, mapping diagnostics and source provenance. Missing values remain unavailable rather than being silently treated as zero.
+4. Inspect financial signals, mapping diagnostics and source provenance. Review blanks, invalid amounts and formulas without cached values separately from reported zero. Add exact fiscal dates or use **Optional documented inputs** for a verified disclosure.
 5. For Altman, confirm issuer type and model, and provide separately identified retained earnings and market equity where required.
 6. Review Benford descriptive results. Supply an independently reviewed suitable transaction sample for inferential testing.
 7. Optionally generate an AI brief after reviewing the evidence-sharing consent.
@@ -140,7 +141,10 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Database and performance optimisation
 - [x] Opt-in AI interpretation and structured claim validation
 - [x] Add local financial report history, exact reuse and explicit regeneration
-- [ ] Complete hosted AI acceptance and approve the saved database migration
+- [x] Migrate the saved database to schema v2 and verify financial payload preservation
+- [x] Add the financial field and validation foundation
+- [ ] Complete representative hosted AI acceptance
+- [ ] Implement selected earnings-quality indicators after review
 - [ ] Verify and consolidate research methodologies
 - [ ] Annual report and prospectus ingestion
 - [ ] Document embeddings, hybrid retrieval and evidence citations
@@ -152,6 +156,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 
 - [Architecture](docs/architecture.md)
 - [Financial methodology](docs/financial-methodology.md)
+- [Financial foundation and current architecture walkthrough](docs/phase-2.0.3B.1-financial-foundation.md)
 - [Research context](docs/RESEARCH_CONTEXT.md)
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)

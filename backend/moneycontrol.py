@@ -52,14 +52,22 @@ DETAILS = {
 def profile(lines, has_amount, normalize):
     by_label = defaultdict(list)
     for slot, name in lines.items():
-        if has_amount(slot):
-            by_label[normalize(name)].append(slot)
-    matches = [kind for kind, keys in SIGNATURES.items() if keys <= by_label.keys()]
+        by_label[normalize(name)].append(slot)
+    matches = [kind for kind, keys in SIGNATURES.items()
+               if all(any(has_amount(slot) for slot in by_label.get(key, ())) for key in keys)]
     if len(matches) != 1:
         return None
     kind = matches[0]
-    mapping = {field: by_label[label][0] for field, label in PROFILES[kind].items() if len(by_label[label]) == 1}
-    return kind, mapping
+    mapping, ambiguous = {}, {}
+    for field, label in PROFILES[kind].items():
+        slots = by_label.get(label, [])
+        if len(slots) > 1:
+            slots = [slot for slot in slots if has_amount(slot)] or slots
+        if len(slots) == 1:
+            mapping[field] = slots[0]
+        elif slots:
+            ambiguous[field] = slots
+    return kind, mapping, ambiguous
 
 
 def exclusion(kind, label, raw):

@@ -13,6 +13,8 @@ The analysis API uses JSON `null` for unavailable numeric results. Ratios carry 
 | `negative_denominator` | The denominator is negative and this ratio requires a positive base. The coursework operating, financial, and combined leverage measures allow signed growth bases where specified. |
 | `missing_inputs` | At least one required input is unavailable. |
 | `non_finite` | An input or an arithmetic result is NaN or infinite, including overflow. Finite extreme ratios remain available and use the rule's existing review threshold, where defined. |
+| `numerical_underflow` | Division or multiplication produced a rounded zero from a nonzero magnitude below the representable range. |
+| `missing_formula_cache` | A mapped Excel formula is present, but the workbook has no cached amount for that cell. |
 | `invalid_input` | An amount or intermediate value falls outside the model's rules. |
 | `incompatible_periods` | A preceding comparable fiscal year is missing or incompatible. |
 | `incomplete_components` | At least one mandatory component prevents a composite score. Available individual components remain visible. |
@@ -20,6 +22,10 @@ The analysis API uses JSON `null` for unavailable numeric results. Ratios carry 
 | `unsuitable_sample`, `no_observations` | A digit population cannot support inference or has no usable nonzero values. |
 
 Benford and KS distinguish an unavailable descriptive statistic from withheld inference. A contaminated transaction sample can show the distribution and distance computed from its usable observations. Confirm and correct any non-finite values before re-submitting for inference. Monetary zero and blanks continue to be excluded from digit counts.
+
+When exact dates are available on both periods, the annual comparison checks fiscal closes or complete disclosed intervals and permits ordinary leap-day variation. The model uses its existing immediate-year, closing-month, reporting-basis and currency rules for legacy records. Figures are normalized to crores in the confirmed source currency. Thresholds use unrounded calculation values. Source unit reconciliation uses a relative tolerance with zero absolute tolerance, so a very small reported value cannot silently become zero.
+
+The optional B.1 exact cash-interest, tax, contract-asset and receivables observations are available as manual evidence. They do not enter FAL, Altman, Benford, legacy review scoring or the saved brief. The data dictionary records the source scope, future dependencies and remaining unapproved fields. [B.1 financial foundation](phase-2.0.3B.1-financial-foundation.md)
 
 ## Context for zero balances and negative equity
 

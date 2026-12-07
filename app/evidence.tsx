@@ -7,7 +7,7 @@ import {
 } from "recharts";
 import { currency, fixed, formatRatio, type Benford, type FinancialInterpretation, type Period, type Ratio, type Statement } from "./api";
 import { Icon } from "./icons";
-import { Inputs } from "./input-evidence";
+import { Inputs, inputIssueLabels } from "./input-evidence";
 
 const viewOptions = [
   ["m", "Beneish M-Score"], ["altman", "Altman financial distress"], ["cash_pat", "CFO versus PAT"], ["CASH", "Cash conversion"], ["ACC", "Accruals"],
@@ -165,18 +165,31 @@ export function DigitPanel({ result, synthetic, onAdd }: { result: Benford | nul
   </section>;
 }
 
-export function StatementEvidence({ periods, financial }: { periods: Statement[]; financial: Record<string, string> }) {
+export function StatementEvidence({ periods, financial, documented }: {
+  periods: Statement[]; financial: Record<string, string>; documented: Record<string, string>;
+}) {
   return <section className="panel">
     <div className="panel-head"><div><h3>Source figures</h3><p>Financial inputs in crore {periods[0]?.currency}. Expand a mapped value to see its source.</p></div></div>
     <div className="table-scroll"><table className="data-table ratio-table history-table"><thead><tr><th>Financial field</th>{periods.map(row => <th key={row.fiscal_year}>FY {row.fiscal_year}</th>)}</tr></thead>
       <tbody>
         <tr><th>Reporting basis</th>{periods.map(row => <td key={row.fiscal_year}>{row.basis}</td>)}</tr>
         <tr><th>Filing reference</th>{periods.map(row => <td key={row.fiscal_year}>{row.source}</td>)}</tr>
+        {periods.some(row => row.fiscal_end) && <tr><th>Disclosed fiscal dates</th>{periods.map(row => <td key={row.fiscal_year}>
+          {row.fiscal_start && row.fiscal_start + " to "}{row.fiscal_end ?? "Unavailable"}</td>)}</tr>}
         {Object.entries(financial).map(([key, label]) => <tr key={key}><th scope="row">{label}</th>{periods.map(row => {
           const amount = row.amounts[key] == null ? "—" : currency.format(row.amounts[key]!);
           const trace = row.provenance[key];
-          return <td key={row.fiscal_year}>{trace ? <details><summary>{amount}</summary><small>{trace.file} · {trace.sheet}!{trace.cell}<br/>{trace.label} · {trace.unit}</small></details> : amount}</td>;
+          const issue = row.amount_issues[key];
+          return <td key={row.fiscal_year}>{trace ? <details><summary>{amount}</summary><small>{trace.file} · {trace.sheet}!{trace.cell}<br/>
+            {trace.label} · {trace.raw_value ?? trace.raw ?? "blank"} {trace.unit}</small></details> : amount}
+            {issue && <small>{inputIssueLabels[issue]}</small>}</td>;
         })}</tr>)}
       </tbody></table></div>
+    {periods.some(row => Object.keys(row.documented_inputs ?? {}).length) && <details className="panel-details workbook-body">
+      <summary>Documented inputs</summary>
+      <ul>{periods.flatMap(row => Object.entries(row.documented_inputs ?? {}).map(([field, item]) =>
+        <li key={row.fiscal_year + field}>FY {row.fiscal_year} · {documented[field]} · {item.raw} {item.unit} {row.currency}<br/>
+          <small>{item.reference}</small></li>))}</ul>
+    </details>}
   </section>;
 }

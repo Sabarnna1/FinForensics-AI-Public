@@ -1,4 +1,5 @@
 from decimal import Decimal, ROUND_HALF_UP, localcontext
+from calendar import monthrange
 from enum import StrEnum
 from math import isfinite, log10
 from collections import Counter, defaultdict
@@ -18,6 +19,7 @@ TRIALS = 30000
 SEED = 1729
 FINANCIAL_METHOD_VERSION = "fal-1"
 BENFORD_METHOD_VERSION = "discrete-ks-1"
+DATED_PERIOD_POLICY_VERSION = "dated-period-1"
 DIGITS = np.arange(1, 10)
 BENFORD_P = np.log10(1 + 1 / DIGITS)
 FAL_P = np.array([.301, .176, .125, .097, .079, .067, .058, .051, .046])
@@ -129,7 +131,9 @@ class Issue(StrEnum):
     INDETERMINATE = "indeterminate"
     NEGATIVE_DENOMINATOR = "negative_denominator"
     NON_FINITE = "non_finite"
+    NUMERICAL_UNDERFLOW = "numerical_underflow"
     INVALID_INPUT = "invalid_input"
+    MISSING_FORMULA_CACHE = "missing_formula_cache"
     INCOMPATIBLE_PERIODS = "incompatible_periods"
     NOT_APPLICABLE = "not_applicable"
     MODEL_NOT_CONFIGURED = "model_not_configured"
@@ -144,7 +148,9 @@ MESSAGES = {
     Issue.INDETERMINATE: "Indeterminate — 0/0.",
     Issue.NEGATIVE_DENOMINATOR: "Invalid negative denominator.",
     Issue.NON_FINITE: "Non-finite result or input. Check for NaN, infinity or numerical overflow.",
+    Issue.NUMERICAL_UNDERFLOW: "The nonzero result is too small to represent.",
     Issue.INVALID_INPUT: "An input is outside the financial model's calculation rules.",
+    Issue.MISSING_FORMULA_CACHE: "Excel formula has no cached result. Recalculate and save the source workbook, or provide a reviewed amount.",
     Issue.INCOMPATIBLE_PERIODS: "Incompatible financial periods. A comparable immediately preceding fiscal year is required.",
     Issue.NOT_APPLICABLE: "Not applicable.",
     Issue.MODEL_NOT_CONFIGURED: "Confirm the company type and select an applicable model.",
@@ -196,7 +202,10 @@ def combine(*values):
 
 def multiply(left, right):
     issue = issue_for(left, right)
-    return issue or checked(left * right)
+    if issue:
+        return issue
+    value = left * right
+    return Issue.NUMERICAL_UNDERFLOW if value == 0 and left != 0 and right != 0 else checked(value)
 
 
 def negate(value):
@@ -211,7 +220,8 @@ def ratio(numerator, denominator, signed=False):
         return Issue.INDETERMINATE if numerator == 0 else Issue.ZERO_DENOMINATOR
     if not signed and denominator < 0:
         return Issue.NEGATIVE_DENOMINATOR
-    return checked(numerator / denominator)
+    value = numerator / denominator
+    return Issue.NUMERICAL_UNDERFLOW if value == 0 and numerator != 0 else checked(value)
 
 
 def growth(current, previous, signed=False):
@@ -224,8 +234,11 @@ def metrics(row):
     a = row.amounts.copy()
     for field in FIELDS:
         trace = row.provenance.get(field)
-        if a.get(field) is None and (field in row.amount_issues or trace and non_finite_amount(trace.raw_value)):
-            a[field] = Issue.NON_FINITE
+        if a.get(field) is None:
+            if field in row.amount_issues:
+                a[field] = Issue(row.amount_issues[field])
+            elif trace and non_finite_amount(trace.raw_value):
+                a[field] = Issue.NON_FINITE
     a["cost_of_sales"] = a.get("cost_of_sales")
     if a["cost_of_sales"] is None:
         a["cost_of_sales"] = combine(a.get("total_expenses"), negate(a.get("finance_cost")), negate(a.get("sga")))
@@ -490,7 +503,8 @@ def observation(key, label, formula, direction, threshold, explanation, value, u
 
 def composite_issue(score):
     issue = issue_for(score)
-    code = issue if issue in {None, Issue.NON_FINITE, Issue.INCOMPATIBLE_PERIODS, Issue.NOT_APPLICABLE} else Issue.INCOMPLETE_COMPONENTS
+    code = issue if issue in {None, Issue.NON_FINITE, Issue.NUMERICAL_UNDERFLOW, Issue.INCOMPATIBLE_PERIODS,
+                              Issue.NOT_APPLICABLE} else Issue.INCOMPLETE_COMPONENTS
     return {"reason_code": code, "reason": MESSAGES.get(code)}
 
 
@@ -507,9 +521,34 @@ def availability(item, current, prior, current_values, prior_values, current_fie
         item["unavailable_reason"] += " " + context
 
 
+def same_calendar_boundary(left, right):
+    return left.month == right.month and (left.day == right.day or
+        left.day == monthrange(left.year, left.month)[1] and right.day == monthrange(right.year, right.month)[1])
+
+
+def comparison_problem(current, prior):
+    if prior.series != current.series or prior.fiscal_year != current.fiscal_year - 1:
+        return "A comparable immediately preceding fiscal year in the same reporting series is required."
+    if prior.end_month != current.end_month:
+        return "fiscal year-end month changed or is known for only one period. Year-over-year ratios are unavailable."
+    if current.fiscal_end is None or prior.fiscal_end is None:
+        return None
+    same_close = same_calendar_boundary(current.fiscal_end, prior.fiscal_end)
+    if current.fiscal_start is None or prior.fiscal_start is None:
+        return None if same_close else "disclosed fiscal closing days differ. Year-over-year ratios are unavailable."
+    current_days = (current.fiscal_end - current.fiscal_start).days
+    prior_days = (prior.fiscal_end - prior.fiscal_start).days
+    contiguous = (current.fiscal_start - prior.fiscal_end).days == 1
+    # Recurring calendar boundaries permit the one-day change from a leap year.
+    calendar_match = (same_close and same_calendar_boundary(current.fiscal_start, prior.fiscal_start)
+                      and current.fiscal_start.year == prior.fiscal_start.year + 1
+                      and abs(current_days - prior_days) <= 1)
+    if not contiguous or (current_days != prior_days and not calendar_match):
+        return "disclosed fiscal intervals have unequal durations, a gap or an overlap. Year-over-year ratios are unavailable."
+
+
 def analyze_period(current, prior, case=None):
-    if prior and (prior.series != current.series or prior.end_month != current.end_month or
-                  prior.fiscal_year != current.fiscal_year - 1):
+    if prior and comparison_problem(current, prior):
         prior = None
     a, b = metrics(current), metrics(prior)
     c = a.get
@@ -857,8 +896,9 @@ def analyze(case: CompanyCase, include_digits=True, series=None, start=None, end
         if (start is not None and row.fiscal_year < start) or (end is not None and row.fiscal_year > end):
             continue
         prior = by_year.get(row.fiscal_year - 1)
-        if prior and prior.end_month != row.end_month:
-            diagnostics.append(f"FY {row.fiscal_year}: fiscal year-end month changed or is known for only one period. Year-over-year ratios are unavailable.")
+        problem = comparison_problem(row, prior) if prior else None
+        if problem:
+            diagnostics.append(f"FY {row.fiscal_year}: {problem}")
             prior = None
         elif not prior and row is not statements[0]:
             diagnostics.append(f"FY {row.fiscal_year}: preceding fiscal year is missing in this reporting series.")

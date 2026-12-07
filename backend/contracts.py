@@ -1,11 +1,12 @@
 """Wire models for FastAPI. The financial engine continues to produce dictionaries."""
 
+from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .analysis import Issue
-from .models import CompanyCase, MarketEquity, SourceCell, Unit
+from .models import AmountIssue, CompanyCase, DocumentedAmount, DocumentedField, MarketEquity, SourceCell, Unit
 from .workbooks import DirectMapping
 
 Basis = Literal["Consolidated", "Standalone"]
@@ -27,6 +28,7 @@ class FieldCatalog(WireModel):
     metadata: list[str]
     optional_metadata: list[str]
     financial: dict[str, str]
+    documented: dict[DocumentedField, str]
 
 
 class CompanyMetadata(WireModel):
@@ -41,13 +43,16 @@ class StatementView(WireModel):
     basis: Basis
     source: str
     amounts: dict[str, float | None]
-    amount_issues: dict[str, Literal["non_finite"]]
+    amount_issues: dict[str, AmountIssue]
     currency: str
     end_month: int | None
+    fiscal_start: date | None = Field(default=None, exclude_if=lambda value: value is None)
+    fiscal_end: date | None = Field(default=None, exclude_if=lambda value: value is None)
     restated: bool
     provenance: dict[str, SourceCell]
     warnings: list[str]
     market_equity: MarketEquity | None
+    documented_inputs: dict[DocumentedField, DocumentedAmount] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
 class CompanyView(CompanyMetadata):
@@ -271,18 +276,23 @@ class ExcelPreview(WireModel):
 class SourcePeriod(WireModel):
     year: int
     month: int | None
+    fiscal_end: date | None = None
     restated: bool
     label: str
     unit: Unit | None
     currency: str | None
     basis: Basis | None
     position: int
+    scope_conflict: bool = False
 
 
 class LineMetadata(WireModel):
     basis: Basis | None = None
     currency: str | None = None
     unit: Unit | None = None
+    mixed_units: bool = False
+    mixed_currencies: bool = False
+    mixed_bases: bool = False
 
 
 class WorkbookBlock(WireModel):
@@ -303,6 +313,7 @@ class WorkbookBlock(WireModel):
     company: str | None
     periods: list[SourcePeriod]
     mapping: dict[str, int]
+    ambiguous_fields: dict[str, list[int]] = Field(default_factory=dict)
     lines: dict[int, str]
     line_metadata: dict[int, LineMetadata]
     warnings: list[str]
@@ -341,12 +352,13 @@ class RevisionField(WireModel):
     current: float | None
     previous_source: SourceCell | None
     current_source: SourceCell | None
-    previous_reason_code: Issue | None
-    current_reason_code: Issue | None
+    previous_reason_code: AmountIssue | None
+    current_reason_code: AmountIssue | None
     absolute_change: float | None
     percentage_change: float | None
     percentage_reason: Literal["current_unavailable", "missing_amount", "zero_baseline", "negative_baseline",
-                               "non_finite", "different_fiscal_close"] | None
+                               "non_finite", "numerical_underflow", "different_fiscal_close",
+                               "different_fiscal_interval", "unavailable_input"] | None
 
 
 class RevisionEntry(WireModel):

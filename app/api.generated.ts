@@ -1156,6 +1156,36 @@ export interface components {
             /** Values */
             values: (number | string | null)[];
         };
+        /** DocumentedAmount */
+        "DocumentedAmount-Input": {
+            /** Raw */
+            raw: number | string;
+            /**
+             * Reference
+             * @description Exact source and note, page or cell for this reporting period
+             */
+            reference: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "units" | "thousands" | "lakhs" | "millions" | "crores" | "billions";
+        };
+        /** DocumentedAmount */
+        "DocumentedAmount-Output": {
+            /** Raw */
+            raw: number;
+            /**
+             * Reference
+             * @description Exact source and note, page or cell for this reporting period
+             */
+            reference: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "units" | "thousands" | "lakhs" | "millions" | "crores" | "billions";
+        };
         /** EvidenceFact */
         EvidenceFact: {
             /** Id */
@@ -1216,6 +1246,10 @@ export interface components {
         };
         /** FieldCatalog */
         FieldCatalog: {
+            /** Documented */
+            documented: {
+                [key: string]: string;
+            };
             /** Financial */
             financial: {
                 [key: string]: string;
@@ -1302,13 +1336,28 @@ export interface components {
          * Issue
          * @enum {string}
          */
-        Issue: "missing_inputs" | "zero_denominator" | "indeterminate" | "negative_denominator" | "non_finite" | "invalid_input" | "incompatible_periods" | "not_applicable" | "model_not_configured" | "incomplete_components" | "unsuitable_sample" | "no_observations";
+        Issue: "missing_inputs" | "zero_denominator" | "indeterminate" | "negative_denominator" | "non_finite" | "numerical_underflow" | "invalid_input" | "missing_formula_cache" | "incompatible_periods" | "not_applicable" | "model_not_configured" | "incomplete_components" | "unsuitable_sample" | "no_observations";
         /** LineMetadata */
         LineMetadata: {
             /** Basis */
             basis?: ("Consolidated" | "Standalone") | null;
             /** Currency */
             currency?: string | null;
+            /**
+             * Mixed Bases
+             * @default false
+             */
+            mixed_bases?: boolean;
+            /**
+             * Mixed Currencies
+             * @default false
+             */
+            mixed_currencies?: boolean;
+            /**
+             * Mixed Units
+             * @default false
+             */
+            mixed_units?: boolean;
             /** Unit */
             unit?: ("units" | "thousands" | "lakhs" | "millions" | "crores" | "billions") | null;
         };
@@ -1488,7 +1537,8 @@ export interface components {
             change: "added" | "removed" | "modified" | "evidence_changed" | "unchanged" | "unavailable";
             /** Current */
             current: number | null;
-            current_reason_code: components["schemas"]["Issue"] | null;
+            /** Current Reason Code */
+            current_reason_code: ("non_finite" | "invalid_input" | "missing_formula_cache") | null;
             current_source: components["schemas"]["SourceCell"] | null;
             /** Field */
             field: string;
@@ -1497,10 +1547,11 @@ export interface components {
             /** Percentage Change */
             percentage_change: number | null;
             /** Percentage Reason */
-            percentage_reason: ("current_unavailable" | "missing_amount" | "zero_baseline" | "negative_baseline" | "non_finite" | "different_fiscal_close") | null;
+            percentage_reason: ("current_unavailable" | "missing_amount" | "zero_baseline" | "negative_baseline" | "non_finite" | "numerical_underflow" | "different_fiscal_close" | "different_fiscal_interval" | "unavailable_input") | null;
             /** Previous */
             previous: number | null;
-            previous_reason_code: components["schemas"]["Issue"] | null;
+            /** Previous Reason Code */
+            previous_reason_code: ("non_finite" | "invalid_input" | "missing_formula_cache") | null;
             previous_source: components["schemas"]["SourceCell"] | null;
         };
         /** RevisionPage */
@@ -1574,6 +1625,8 @@ export interface components {
             basis: ("Consolidated" | "Standalone") | null;
             /** Currency */
             currency: string | null;
+            /** Fiscal End */
+            fiscal_end?: string | null;
             /** Label */
             label: string;
             /** Month */
@@ -1582,6 +1635,11 @@ export interface components {
             position: number;
             /** Restated */
             restated: boolean;
+            /**
+             * Scope Conflict
+             * @default false
+             */
+            scope_conflict?: boolean;
             /** Unit */
             unit: ("units" | "thousands" | "lakhs" | "millions" | "crores" | "billions") | null;
             /** Year */
@@ -1600,7 +1658,7 @@ export interface components {
         Statement: {
             /** Amount Issues */
             amount_issues?: {
-                [key: string]: "non_finite";
+                [key: string]: "non_finite" | "invalid_input" | "missing_formula_cache";
             };
             /** Amounts */
             amounts?: {
@@ -1616,8 +1674,16 @@ export interface components {
              * @default INR
              */
             currency?: string;
+            /** Documented Inputs */
+            documented_inputs?: {
+                [key: string]: components["schemas"]["DocumentedAmount-Input"] | null;
+            };
             /** End Month */
             end_month?: number | null;
+            /** Fiscal End */
+            fiscal_end?: string | null;
+            /** Fiscal Start */
+            fiscal_start?: string | null;
             /** Fiscal Year */
             fiscal_year: number;
             market_equity?: components["schemas"]["MarketEquity"] | null;
@@ -1694,7 +1760,7 @@ export interface components {
         StatementView: {
             /** Amount Issues */
             amount_issues: {
-                [key: string]: "non_finite";
+                [key: string]: "non_finite" | "invalid_input" | "missing_formula_cache";
             };
             /** Amounts */
             amounts: {
@@ -1707,8 +1773,16 @@ export interface components {
             basis: "Consolidated" | "Standalone";
             /** Currency */
             currency: string;
+            /** Documented Inputs */
+            documented_inputs?: {
+                [key: string]: components["schemas"]["DocumentedAmount-Output"];
+            };
             /** End Month */
             end_month: number | null;
+            /** Fiscal End */
+            fiscal_end?: string | null;
+            /** Fiscal Start */
+            fiscal_start?: string | null;
             /** Fiscal Year */
             fiscal_year: number;
             market_equity: components["schemas"]["MarketEquity"] | null;
@@ -1749,6 +1823,10 @@ export interface components {
              * @enum {string}
              */
             adapter: "moneycontrol" | "generic";
+            /** Ambiguous Fields */
+            ambiguous_fields?: {
+                [key: string]: number[];
+            };
             /** Basis */
             basis: ("Consolidated" | "Standalone") | null;
             /** Company */

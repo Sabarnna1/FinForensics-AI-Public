@@ -1,10 +1,13 @@
 # FinForensics AI technical handover
 
-**Release** Phase 2.0, application version `0.3.0`  
+**Release** Phase 2.0.3B.1, application version `0.3.0`
+
 **Audience** A data engineer familiar with Python, SQL, PySpark, and ETL who is new to full-stack and LLM development  
 **Scope** The current repository implementation, its operating limits, and explicitly labelled future options. Paths are relative to the project root.
 
 [High-level design](#1-high-level-design) · [Frontend](#3-low-level-frontend-design) · [API](#4-api-and-service-design) · [Storage](#5-data-model-and-sqlite) · [Excel ingestion](#6-excel-and-financial-mapping-pipeline) · [Financial logic](#7-financial-and-statistical-functions) · [Local setup](#9-local-setup-and-process-communication) · [Production](#11-security-scalability-and-production-operation) · [LLM integration](#12-ai-financial-interpretation)
+
+[B.1 data dictionary, implementation walkthrough and validation](docs/phase-2.0.3B.1-financial-foundation.md)
 
 ## 1. High-level design
 
@@ -342,21 +345,21 @@ def period_key(self):
 
 Merges read only existing statements at the submitted period keys. `BEGIN IMMEDIATE` establishes the writer lock before reading prior versions, and the same transaction covers archive insertion and statement upsert. Case lists rank reporting series in SQL and fetch the latest period plus its possible predecessor. Sample arrays are loaded separately. The dedicated digit-history route selects the requested bounds through the annual sample index.
 
-A material conflict in overlapping values, or a conflict between known closing months, needs `replace=true`. Under approval, the previous statement is archived when amounts or year-end month change. A conflicting closing month causes replacement of the statement rather than blending two reporting periods. Imports preserve existing amounts when the incoming field is blank. A manual case save can explicitly clear a previously saved field with revision approval. Partial imports that combine known and unknown closing-month sources retain a warning. Annual digit writes replace the sample for the selected case/year/series, separately from statement revision history.
+A conflict in overlapping values, known fiscal dates, or an existing documented input needs `replace=true`. Approved revisions archive the previous payload. A documented fiscal interval change replaces the entire reviewed statement. Manual entry displays that scope change and requests confirmation of all the figures before submitting a complete replacement. Imports preserve saved amounts when the incoming value is blank. A manual case save can explicitly clear an amount or documented input with revision approval. Mixed known and unknown closing months and differences in restatement markers produce review warnings. Annual digit samples retain their separate case/year/series keys.
 
 ## 6. Excel and financial mapping pipeline
 
-`backend/imports.py::excel_file()` reads XLSX through openpyxl and XLS through xlrd. `sheet_frame()` passes Pandas a sheet, bounds, and a no-header option so coordinates stay meaningful. The application uses cached results for formula cells. A formula with no cached result remains missing. The parser does not execute workbook formulas or macros.
+`backend/imports.py::excel_file()` reads XLSX through openpyxl and XLS through xlrd. `sheet_frame()` passes Pandas a sheet, bounds, and a no-header option so coordinates stay meaningful. The application uses cached results for formula cells. Bounded OOXML inspection identifies cells with missing formula results and saved spreadsheet errors. Legacy XLS has no separate missing-cache diagnostic. The parser handles saved values without executing formulas or macros.
 
 There are three financial file paths:
 
-1. **Financial CSV** — `csv_cases()` reads UTF-8 with optional BOM. Normalized headers are checked for uniqueness and width. The standard metadata keys are required. `currency`, `unit`, `end_month` and `restated` are optional. Original headers and physical line locations are retained. Legacy templates default to INR crore.
+1. **Financial CSV** — `csv_cases()` reads UTF-8 with optional BOM. Normalized headers are checked for uniqueness and width. The standard metadata keys are required. `currency`, `unit`, `end_month`, `restated`, `fiscal_start` and `fiscal_end` are optional. Original headers and physical line locations are retained. Legacy templates default to INR crore.
 2. **Manual/standard Excel** — `preview_excel()` shows the chosen header and sample rows. `excel_cases()` dispatches to the explicit tabular or per-sheet row/column mapping described in the API section. The standard financial workbook has one row per case period.
 3. **Original workbooks** — `scan_workbooks()` and `detect_sheet()` propose a set of annual blocks. `direct_case()` validates the reviewed selection and assembles one company case from the batch. The workbook can contain more than one recognized statement block, and one company can span multiple files.
 
 Original-workbook detection recognizes annual header conventions such as `Indicator`, `Report Date` and `Fiscal Year`, plus year or date forms including `FY 2024-25`, `Mar 26` and date cells. The direct mapper supports dates down rows and across columns. Growth and other excluded sheet types are deliberately skipped. Duplicate period labels in a block require a reviewed selection. Detection alone cannot prove an ambiguous period is annual. The user confirms one issuer, scope and usable sources.
 
-`ALIASES` in `backend/workbooks.py` is the ordered vocabulary. `FIELD_GROUP` assigns canonical fields to profit and loss, balance sheet or cash flow. `rank_options()` ranks exact normalized labels. A tie at the best rank leaves the field unmapped. Recognized annual blocks without a confident field are available for manual correction. `norm()`, `clean_label()`, `annual()`, `scoped_lines()` and metadata helpers remove known label punctuation, identify fiscal metadata and qualify line-level units, currencies and bases.
+`ALIASES` in `backend/workbooks.py` is the generic mapping vocabulary. `FIELD_GROUP` assigns fields to profit and loss, balance sheet or cash flow. `mapping_options()` leaves competing populated candidates for review. `backend/moneycontrol.py::profile` uses verified signatures and exact labels. Each selected line maps to one field. `clean_label()`, `annual()` and `scoped_lines()` identify fiscal periods and qualify line-level units, currencies and reporting bases.
 
 | Source accounting label | Canonical mapping |
 | --- | --- |
@@ -366,6 +369,7 @@ Original-workbook detection recognizes annual header conventions such as `Indica
 | Net CashFlow From Operating Activities / CFO | `operating_cash_flow` |
 | Trade Receivables, Inventories, Total Assets | `receivables`, `inventory`, `total_assets` |
 | Other Expenses | `sga` under the Moneycontrol-style coursework proxy. Generic sources need reliable SG&A or a reviewed mapping. |
+| Total Shareholders Funds | `owners_equity`, with standalone `equity` derived from the same source. Consolidated total equity remains separately defined. |
 | Total Liabilities | Ambiguous because it may exclude equity. The automatic mapping requires a more specific label for `total_liabilities_equity`. |
 
 Per-period and per-line declarations can qualify the statement metadata. The backend rejects a conflict with explicitly declared scope or incompatible selected source lines. Each accepted monetary amount is normalized in its own currency. For example, 1,234 INR lakh becomes 12.34 INR crore. The implemented factors for units, thousands, lakhs, millions, crores and billions are `1e-7`, `1e-4`, `0.01`, `0.1`, `1` and `100`, respectively. Foreign currency remains a separate series. The original-workbook path treats recognized missing markers as null and warns when a mapped populated field cannot be used. CSV and manual upload validation can reject malformed numeric input. Staged confirmation uses the previously parsed cells. Block IDs are positional aids that remain valid for the original batch.
@@ -643,6 +647,8 @@ Groq and the offline mock return ranked candidate IDs. `backend/brief_service.py
 `GET /api/ai/status` reports the configured mode and report-history availability. `POST /api/cases/{key}/ai-brief/budget` estimates the request locally. With schema v2, `POST /api/cases/{key}/ai-brief` can reopen an exact stored result, and `/ai-brief/regenerate` requests a new version. `/ai-brief/fallback` builds or reopens a deterministic report without invoking a provider. Credentials belong in the ignored server `.env`.
 
 `backend/report_service.py` computes exact reuse identities and freshness for accepted payloads. `ReportStore` in `backend/store.py` persists validated briefs and cited source snapshots, separate from the financial facts and computation caches. `app/ai-analyst.tsx` uses the generated contracts for paginated history, reopening, regeneration and confirmed local deletion. The approved local saved database is on schema v2. Representative hosted acceptance remains pending. [Report guide and Codex Evidence Pack](docs/phase-2.0-llm.md#phase-202--saved-financial-reports)
+
+The B.1 calculation and report projections carry the dated-period policy when exact fiscal dates are present. Optional cash-flow and receivables disclosures stay part of the local statement and audit record. A before/after replay reopened a synthetic report saved by the prior checkpoint with its exact evidence and no provider call. Tests also cover staleness from a changed predecessor and preservation of compatible reports after an evidence-only edit.
 
 The final review bound cache hits to the stored case, range and mode as well as the identity digest. Report history verifies the stored payload for each listed version. Unreadable versions remain available for local deletion. A cancellation during lease acquisition releases any lease acquired by that request. Report generation finishes its freshness read before committing the new version. The saved v1 database passed integrity and foreign-key checks. A disposable copy passed WAL-aware migration, idempotent rerun, repeated v2 startup, failed-DDL rollback and restoration, with matching financial results across every saved series. [Migration and acceptance instructions](docs/phase-2.0-llm.md#migration-and-recovery)
 

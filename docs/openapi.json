@@ -2575,6 +2575,83 @@
         "title": "DigitSample",
         "type": "object"
       },
+      "DocumentedAmount-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "raw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Raw"
+          },
+          "reference": {
+            "description": "Exact source and note, page or cell for this reporting period",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "units",
+              "thousands",
+              "lakhs",
+              "millions",
+              "crores",
+              "billions"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw",
+          "unit",
+          "reference"
+        ],
+        "title": "DocumentedAmount",
+        "type": "object"
+      },
+      "DocumentedAmount-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "raw": {
+            "title": "Raw",
+            "type": "number"
+          },
+          "reference": {
+            "description": "Exact source and note, page or cell for this reporting period",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "units",
+              "thousands",
+              "lakhs",
+              "millions",
+              "crores",
+              "billions"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw",
+          "unit",
+          "reference"
+        ],
+        "title": "DocumentedAmount",
+        "type": "object"
+      },
       "EvidenceFact": {
         "additionalProperties": false,
         "properties": {
@@ -2818,6 +2895,23 @@
       "FieldCatalog": {
         "additionalProperties": false,
         "properties": {
+          "documented": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "cash_interest_paid_total",
+                "cash_interest_paid_in_cfo",
+                "cash_taxes_in_cfo",
+                "contract_assets",
+                "trade_receivables_gross",
+                "receivables_over_six_months"
+              ]
+            },
+            "title": "Documented",
+            "type": "object"
+          },
           "financial": {
             "additionalProperties": {
               "type": "string"
@@ -2843,7 +2937,8 @@
         "required": [
           "metadata",
           "optional_metadata",
-          "financial"
+          "financial",
+          "documented"
         ],
         "title": "FieldCatalog",
         "type": "object"
@@ -3111,7 +3206,9 @@
           "indeterminate",
           "negative_denominator",
           "non_finite",
+          "numerical_underflow",
           "invalid_input",
+          "missing_formula_cache",
           "incompatible_periods",
           "not_applicable",
           "model_not_configured",
@@ -3150,6 +3247,21 @@
               }
             ],
             "title": "Currency"
+          },
+          "mixed_bases": {
+            "default": false,
+            "title": "Mixed Bases",
+            "type": "boolean"
+          },
+          "mixed_currencies": {
+            "default": false,
+            "title": "Mixed Currencies",
+            "type": "boolean"
+          },
+          "mixed_units": {
+            "default": false,
+            "title": "Mixed Units",
+            "type": "boolean"
           },
           "unit": {
             "anyOf": [
@@ -3808,12 +3920,18 @@
           "current_reason_code": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Issue"
+                "enum": [
+                  "non_finite",
+                  "invalid_input",
+                  "missing_formula_cache"
+                ],
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Current Reason Code"
           },
           "current_source": {
             "anyOf": [
@@ -3853,7 +3971,10 @@
                   "zero_baseline",
                   "negative_baseline",
                   "non_finite",
-                  "different_fiscal_close"
+                  "numerical_underflow",
+                  "different_fiscal_close",
+                  "different_fiscal_interval",
+                  "unavailable_input"
                 ],
                 "type": "string"
               },
@@ -3877,12 +3998,18 @@
           "previous_reason_code": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Issue"
+                "enum": [
+                  "non_finite",
+                  "invalid_input",
+                  "missing_formula_cache"
+                ],
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Previous Reason Code"
           },
           "previous_source": {
             "anyOf": [
@@ -4190,6 +4317,18 @@
             ],
             "title": "Currency"
           },
+          "fiscal_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal End"
+          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -4211,6 +4350,11 @@
           },
           "restated": {
             "title": "Restated",
+            "type": "boolean"
+          },
+          "scope_conflict": {
+            "default": false,
+            "title": "Scope Conflict",
             "type": "boolean"
           },
           "unit": {
@@ -4282,7 +4426,11 @@
         "properties": {
           "amount_issues": {
             "additionalProperties": {
-              "const": "non_finite",
+              "enum": [
+                "non_finite",
+                "invalid_input",
+                "missing_formula_cache"
+              ],
               "type": "string"
             },
             "title": "Amount Issues",
@@ -4319,6 +4467,30 @@
             "title": "Currency",
             "type": "string"
           },
+          "documented_inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentedAmount-Input"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "cash_interest_paid_total",
+                "cash_interest_paid_in_cfo",
+                "cash_taxes_in_cfo",
+                "contract_assets",
+                "trade_receivables_gross",
+                "receivables_over_six_months"
+              ]
+            },
+            "title": "Documented Inputs",
+            "type": "object"
+          },
           "end_month": {
             "anyOf": [
               {
@@ -4331,6 +4503,30 @@
               }
             ],
             "title": "End Month"
+          },
+          "fiscal_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal End"
+          },
+          "fiscal_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Start"
           },
           "fiscal_year": {
             "maximum": 2199.0,
@@ -4584,7 +4780,11 @@
         "properties": {
           "amount_issues": {
             "additionalProperties": {
-              "const": "non_finite",
+              "enum": [
+                "non_finite",
+                "invalid_input",
+                "missing_formula_cache"
+              ],
               "type": "string"
             },
             "title": "Amount Issues",
@@ -4616,6 +4816,23 @@
             "title": "Currency",
             "type": "string"
           },
+          "documented_inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DocumentedAmount-Output"
+            },
+            "propertyNames": {
+              "enum": [
+                "cash_interest_paid_total",
+                "cash_interest_paid_in_cfo",
+                "cash_taxes_in_cfo",
+                "contract_assets",
+                "trade_receivables_gross",
+                "receivables_over_six_months"
+              ]
+            },
+            "title": "Documented Inputs",
+            "type": "object"
+          },
           "end_month": {
             "anyOf": [
               {
@@ -4626,6 +4843,30 @@
               }
             ],
             "title": "End Month"
+          },
+          "fiscal_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal End"
+          },
+          "fiscal_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Start"
           },
           "fiscal_year": {
             "title": "Fiscal Year",
@@ -4743,6 +4984,16 @@
             ],
             "title": "Adapter",
             "type": "string"
+          },
+          "ambiguous_fields": {
+            "additionalProperties": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Ambiguous Fields",
+            "type": "object"
           },
           "basis": {
             "anyOf": [
