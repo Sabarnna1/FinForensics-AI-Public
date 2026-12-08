@@ -6,6 +6,7 @@ import { DigitsDialog, ImportDialog } from "./entry";
 import { DigitPanel, FinancialContext, RatioTable, ReceivablesComparisonPanel, StatementEvidence, TrendChart } from "./evidence";
 import { RevisionHistory } from "./revisions";
 import { AnalystPanel } from "./ai-analyst";
+import { DocumentsPanel } from "./documents";
 import { Icon } from "./icons";
 import { AltmanPanel, Completeness, StatementDigitPanel } from "./diagnostics";
 import { canSelectRange, ranges, Timeline, type Range } from "./history";
@@ -66,7 +67,7 @@ export default function Dashboard() {
   const [universe, setUniverse] = useState("");
   const [descending, setDescending] = useState(true);
   const [dialog, setDialog] = useState<"import" | "edit" | "digits" | null>(null);
-  const [tab, setTab] = useState<"ratios" | "altman" | "history" | "digits" | "inputs" | "mapping" | "audit" | "ai">("ratios");
+  const [tab, setTab] = useState<"ratios" | "altman" | "history" | "digits" | "inputs" | "mapping" | "audit" | "documents" | "ai">("ratios");
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -179,7 +180,7 @@ export default function Dashboard() {
   function dataset(demo: boolean) {
     if (demo === synthetic) return;
     setLoading(true); setError(""); setList([]); setSelected(null); setDetail(null); setSynthetic(demo);
-    if (demo && tab === "audit") setTab("ratios");
+    if (demo && (tab === "audit" || tab === "documents")) setTab("ratios");
     setSeries(""); setRange("All"); setCustom({}); setDigitMode("year");
   }
   function onSaved(id: string, message?: string) {
@@ -340,6 +341,7 @@ export default function Dashboard() {
                   ["inputs", "Source figures"], ["mapping", "Mapping diagnostics"]] as const).map(([key, label]) =>
                   <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
                 {!synthetic && <button aria-pressed={tab === "audit"} onClick={() => setTab("audit")}>Revision history</button>}
+                {!synthetic && <button aria-pressed={tab === "documents"} onClick={() => setTab("documents")}>Documents</button>}
                 <button aria-pressed={tab === "ai"} onClick={() => setTab("ai")}>AI Financial Analyst</button>
               </div>
               {tab === "ratios" && <div className="method-stack">
@@ -370,6 +372,7 @@ export default function Dashboard() {
                   <DigitPanel result={selectedDigits ?? null} synthetic={synthetic} onAdd={() => setDialog("digits")}/>}
               </>}
               {tab === "inputs" && <StatementEvidence periods={statements} financial={catalog?.financial ?? {}} documented={catalog?.documented ?? {}}/>}
+              {tab === "documents" && !synthetic && <DocumentsPanel key={active.id} caseId={active.id} cases={list}/>}
               {tab === "ai" && <AnalystPanel key={JSON.stringify([active.id, synthetic, active.analysis.series, start, period.year, revision])}
                 caseId={active.id} company={active.case.company} selection={{ synthetic, series: active.analysis.series,
                   start: Math.max(start ?? availableYears[0], period.year - 2), end: period.year }}/>}

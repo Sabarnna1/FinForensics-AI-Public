@@ -7,6 +7,20 @@ const workbookPaths = ["balance-sheet", "profit-loss", "cash-flow"].map(name =>
 const visible = locator => locator.waitFor({ state: "visible", timeout: 25000 });
 const briefGeneration = /\/ai-brief(?:\/regenerate)?$/;
 
+function syntheticPdf(width = 72) {
+  let body = "%PDF-1.4\n";
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} 72] /Resources << >> >>`];
+  const offsets = [];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(body.length);
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const crossReference = body.length;
+  body += "xref\n0 4\n0000000000 65535 f \n" + offsets.map(offset => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  return Buffer.from(body + `trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${crossReference}\n%%EOF\n`);
+}
+
 export async function browserWorkflows(browser, { api, ui }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
@@ -29,6 +43,7 @@ export async function browserWorkflows(browser, { api, ui }) {
     if (path === "/api/import/workbooks/confirm" && response.status() === 201) savedCount++;
     if (path.endsWith("/ai-brief")) briefCount++;
     if (response.status() >= 400 && !(path === "/api/import/workbooks/confirm" && response.status() === 400) &&
+        !(path.endsWith("/documents/stage") && response.status() === 422) &&
         !(expectsBriefFailure && briefGeneration.test(path) && response.status() === 502)) {
       failures.push(response.status() + " " + path);
     }
@@ -422,6 +437,66 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(comparison.getByText(/Restatement markers or source warnings differ/));
     console.log("PASS fiscal interval replacement requires review and preserves the complete confirmed set of inputs");
 
+    await button("Documents").click();
+    const documents = page.getByRole("region", { name: "Issuer documents" });
+    const docField = (name, element = documents) => element.getByLabel(name, { exact: true });
+    const docButton = name => documents.getByRole("button", { name, exact: true });
+    await docField("Issuer legal name").fill("Synthetic QA Issuer Limited");
+    await documents.getByRole("checkbox", { name: /I verified the legal entity/ }).check();
+    await docButton("Confirm issuer").click();
+    await docField("Original PDF").setInputFiles({ name: "invalid.pdf", mimeType: "application/pdf", buffer: Buffer.from("Synthetic, invalid PDF") });
+    await docButton("Stage PDF").click();
+    await visible(documents.getByRole("alert").filter({ hasText: /PDF signature/ }));
+
+    const stageOriginal = async buffer => {
+      await docField("Original PDF").setInputFiles({ name: "synthetic-original.pdf", mimeType: "application/pdf", buffer });
+      await docButton("Stage PDF").click();
+      await visible(documents.getByText("Staged", { exact: true }));
+    };
+    const confirmPdf = async (receipt, date) => {
+      const form = documents.locator("form").filter({ has: button("Register PDF") });
+      await docField("Publication channel", form).selectOption("exchange");
+      await docField("Source receipt", form).fill(receipt);
+      await docField("Source reference", form).fill("Synthetic exchange release");
+      for (const label of ["Publication date", "First public availability", "Operative date"]) await docField(label, form).fill(date);
+      await form.getByRole("checkbox", { name: /I verified availability/ }).check();
+      await form.getByRole("checkbox", { name: /I reviewed the issuer/ }).check();
+      await docButton("Register PDF").click();
+    };
+    const documentBytes = syntheticPdf();
+    await stageOriginal(documentBytes);
+    await docField("Filing series label").fill("Synthetic FY2024 filing");
+    await docField("Fiscal end").fill("2024-03-31");
+    await confirmPdf("original-receipt", "2024-07-01");
+    await visible(documents.getByText("Registered Synthetic FY2024 filing, version 1."));
+    assert.deepEqual(await download(documents.getByRole("link", { name: "Download original" }), ".pdf"), documentBytes);
+    await stageOriginal(documentBytes);
+    await visible(documents.getByText(/Exact bytes already registered/));
+    await docButton("Discard stage").click();
+    await docButton("Register new version").click();
+    await stageOriginal(syntheticPdf(90));
+    await confirmPdf("amended-receipt", "2024-09-01");
+    await visible(documents.getByText("Registered Synthetic FY2024 filing, version 2."));
+    await docField("As-of date").fill("2024-08-01");
+    await docButton("Check operative filing").click();
+    await visible(documents.getByText(/2024-08-01 · Operative filing · Version 1/));
+    await docField("Filing version").selectOption("1");
+    await visible(documents.getByText(/Published 2024-07-01/));
+    assert.deepEqual(await download(documents.getByRole("link", { name: "Download original" }), ".pdf"), documentBytes);
+    await docField("Filing version").selectOption("2");
+    await visible(documents.getByText(/Published 2024-09-01/));
+    page.once("dialog", prompt => prompt.accept());
+    await docButton("Delete version").click();
+    await visible(documents.getByText("Access revoked and the stored original removed."));
+    assert.equal(await documents.getByRole("link", { name: "Download original" }).count(), 0);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+      await visible(documents.getByRole("heading", { name: "Issuer documents" }));
+    }
+    assert.equal(briefCount, 7);
+    console.log("PASS PDF review, malformed upload, duplicate staging, immutable versions, as-of selection, original download, deletion and mobile layout");
+
     await button("Benford & KS").click();
     await select("Digit population", "pool");
     for (const width of [1440, 390]) {
@@ -459,6 +534,7 @@ export async function browserWorkflows(browser, { api, ui }) {
     }
     const unexpected = pendingErrors.filter(([text, url]) =>
       !(url.includes("/workbooks/confirm") && /400/.test(text)) &&
+      !(url.endsWith("/documents/stage") && /422/.test(text)) &&
       !(briefGeneration.test(url) && /502/.test(text)));
     assert.deepEqual([...failures, ...unexpected.map(([error, url]) => error + " " + url)], []);
     console.log("PASS desktop and 390px mobile layout, keyboard interaction, no unexpected console or network errors");

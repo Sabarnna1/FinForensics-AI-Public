@@ -6,7 +6,8 @@ from pathlib import Path
 import pysqlite3 as sqlite
 
 
-VERSION = 2
+REPORT_VERSION = 2
+VERSION = 3
 BUSY_TIMEOUT_MS = 10_000
 
 SCHEMA = (
@@ -111,6 +112,138 @@ REPORT_SCHEMA = (
         token TEXT NOT NULL,
         expires_at INTEGER NOT NULL
     ) WITHOUT ROWID""",
+)
+
+DOCUMENT_TABLES = {
+    "document_workspaces", "document_issuers", "document_case_issuers", "document_blobs",
+    "filing_series", "filing_versions", "filing_scope_reviews", "publication_events", "document_uploads",
+}
+
+DOCUMENT_SCHEMA = (
+    """CREATE TABLE document_workspaces (
+        workspace TEXT PRIMARY KEY CHECK (workspace = 'local')
+    ) WITHOUT ROWID""",
+    "INSERT INTO document_workspaces VALUES ('local')",
+    """CREATE TABLE document_issuers (
+        workspace TEXT NOT NULL REFERENCES document_workspaces(workspace),
+        issuer_id TEXT NOT NULL,
+        legal_name TEXT NOT NULL,
+        PRIMARY KEY (workspace, issuer_id)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE document_case_issuers (
+        workspace TEXT NOT NULL,
+        case_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        issuer_id TEXT NOT NULL,
+        PRIMARY KEY (workspace, case_id),
+        FOREIGN KEY (workspace, issuer_id) REFERENCES document_issuers(workspace, issuer_id)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE document_blobs (
+        workspace TEXT NOT NULL,
+        sha256 TEXT NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+        issuer_id TEXT NOT NULL,
+        byte_count INTEGER NOT NULL CHECK (byte_count > 0),
+        page_count INTEGER NOT NULL CHECK (page_count > 0),
+        purged_at TEXT,
+        PRIMARY KEY (workspace, sha256),
+        UNIQUE (workspace, issuer_id, sha256),
+        FOREIGN KEY (workspace, issuer_id) REFERENCES document_issuers(workspace, issuer_id)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE filing_series (
+        workspace TEXT NOT NULL,
+        issuer_id TEXT NOT NULL,
+        series_id TEXT NOT NULL,
+        document_type TEXT NOT NULL CHECK (document_type IN
+            ('annual_report', 'drhp', 'rhp', 'prospectus', 'financial_statement', 'exchange_filing')),
+        label TEXT NOT NULL,
+        label_key TEXT NOT NULL,
+        PRIMARY KEY (workspace, issuer_id, series_id),
+        UNIQUE (workspace, issuer_id, document_type, label_key),
+        FOREIGN KEY (workspace, issuer_id) REFERENCES document_issuers(workspace, issuer_id)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE filing_versions (
+        workspace TEXT NOT NULL,
+        issuer_id TEXT NOT NULL,
+        series_id TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK (version >= 1),
+        supersedes INTEGER,
+        version_kind TEXT NOT NULL CHECK (version_kind IN ('original', 'revised', 'restated', 'corrigendum')),
+        sha256 TEXT NOT NULL,
+        display_filename TEXT,
+        uploaded_at TEXT NOT NULL,
+        registered_at TEXT NOT NULL,
+        deleted_at TEXT,
+        metadata_version INTEGER NOT NULL DEFAULT 1 CHECK (metadata_version = 1),
+        CHECK ((version = 1 AND supersedes IS NULL AND version_kind = 'original')
+            OR (version > 1 AND supersedes IS NOT NULL AND supersedes = version - 1 AND version_kind <> 'original')),
+        CHECK ((display_filename IS NULL) = (deleted_at IS NOT NULL)),
+        PRIMARY KEY (workspace, issuer_id, series_id, version),
+        FOREIGN KEY (workspace, issuer_id, series_id) REFERENCES filing_series(workspace, issuer_id, series_id),
+        FOREIGN KEY (workspace, issuer_id, series_id, supersedes)
+            REFERENCES filing_versions(workspace, issuer_id, series_id, version),
+        FOREIGN KEY (workspace, issuer_id, sha256) REFERENCES document_blobs(workspace, issuer_id, sha256)
+    ) WITHOUT ROWID""",
+    """CREATE UNIQUE INDEX filing_active_content ON filing_versions(workspace, issuer_id, series_id, sha256)
+        WHERE deleted_at IS NULL""",
+    """CREATE INDEX filing_content_references ON filing_versions(workspace, issuer_id, sha256)
+        WHERE deleted_at IS NULL""",
+    """CREATE TABLE filing_scope_reviews (
+        workspace TEXT NOT NULL,
+        issuer_id TEXT NOT NULL,
+        series_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        review INTEGER NOT NULL CHECK (review >= 1),
+        reviewed_at TEXT NOT NULL,
+        fiscal_start TEXT,
+        fiscal_end TEXT,
+        reporting_basis TEXT CHECK (reporting_basis IN ('Standalone', 'Consolidated', 'Both')),
+        currency TEXT CHECK (currency GLOB '[A-Z][A-Z][A-Z]'),
+        CHECK (fiscal_start IS NULL OR fiscal_end IS NULL OR fiscal_start <= fiscal_end),
+        PRIMARY KEY (workspace, issuer_id, series_id, version, review),
+        FOREIGN KEY (workspace, issuer_id, series_id, version)
+            REFERENCES filing_versions(workspace, issuer_id, series_id, version)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE publication_events (
+        event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace TEXT NOT NULL,
+        issuer_id TEXT NOT NULL,
+        series_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('publish', 'withdraw', 'reinstate')),
+        channel TEXT NOT NULL,
+        receipt_hash TEXT NOT NULL CHECK (length(receipt_hash) = 64),
+        receipt TEXT,
+        source TEXT,
+        publication_date TEXT,
+        available_on TEXT,
+        effective_on TEXT,
+        reviewed INTEGER NOT NULL CHECK (reviewed IN (0, 1)),
+        recorded_at TEXT NOT NULL,
+        corrects_event INTEGER UNIQUE CHECK (corrects_event < event_id),
+        withdrawal_event INTEGER CHECK (withdrawal_event < event_id),
+        CHECK ((action = 'reinstate') = (withdrawal_event IS NOT NULL)),
+        CHECK (reviewed = 0 OR (available_on IS NOT NULL AND effective_on IS NOT NULL)),
+        UNIQUE (workspace, channel, receipt_hash),
+        UNIQUE (workspace, issuer_id, series_id, version, event_id),
+        FOREIGN KEY (workspace, issuer_id, series_id, version)
+            REFERENCES filing_versions(workspace, issuer_id, series_id, version),
+        FOREIGN KEY (workspace, issuer_id, series_id, version, corrects_event)
+            REFERENCES publication_events(workspace, issuer_id, series_id, version, event_id),
+        FOREIGN KEY (workspace, issuer_id, series_id, version, withdrawal_event)
+            REFERENCES publication_events(workspace, issuer_id, series_id, version, event_id)
+    )""",
+    """CREATE TABLE document_uploads (
+        upload_id TEXT NOT NULL PRIMARY KEY,
+        workspace TEXT NOT NULL,
+        case_id TEXT NOT NULL,
+        sha256 TEXT NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+        byte_count INTEGER NOT NULL CHECK (byte_count > 0),
+        page_count INTEGER NOT NULL CHECK (page_count > 0),
+        display_filename TEXT NOT NULL,
+        uploaded_at TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        FOREIGN KEY (workspace, case_id) REFERENCES document_case_issuers(workspace, case_id)
+    ) WITHOUT ROWID""",
+    "CREATE INDEX document_upload_expiry ON document_uploads(workspace, expires_at)",
 )
 
 

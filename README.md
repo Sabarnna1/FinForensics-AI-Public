@@ -24,6 +24,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Financial input safeguards | Optional source-backed cash-flow and receivables facts, exact fiscal dates when disclosed, and reviewed mappings for competing source rows |
 | Auditability | Source-cell provenance, archived revisions and CSV/Excel exports |
 | AI Financial Analyst | Opt-in Groq interpretation with validated evidence citations and versioned local report history on SQLite v2 |
+| Issuer documents | Reviewed PDF upload, private originals, filing versions and publication history on SQLite v3 |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
@@ -40,8 +41,11 @@ flowchart TD
     L --> V[Structured output and claim validation]
     V --> F
     Q --> F
-    P[Annual reports and DRHP / RHP - planned] -.-> R[Document ingestion and hybrid retrieval - planned]
-    K[Verified research knowledge - planned] -.-> R
+    F --> P[Reviewed issuer PDF upload]
+    P --> S[Private original files and filing registry]
+    S --> D
+    S -.-> R[Extraction and hybrid retrieval - planned]
+    K[Curated accounting knowledge - planned] -.-> R
     R -.-> E
 ```
 
@@ -71,6 +75,7 @@ Research findings must be verified and consolidated before implementation. Histo
 | Frontend | Next.js, React, TypeScript, Tailwind CSS, Recharts |
 | Backend | Python, FastAPI, Uvicorn |
 | Financial processing | pandas, NumPy, SciPy, openpyxl, xlrd |
+| PDF structure | pypdf in a bounded worker process |
 | Persistence | SQLite |
 | AI inference | Groq, server-side adapter; offline mock for isolated testing |
 | Validation | Pydantic, pytest, generated OpenAPI/TypeScript contracts |
@@ -121,6 +126,8 @@ The repository is currently private; cloning requires authorised access. Default
 
 Workbook limits: 5 MB per file, 12 workbooks per batch, 25 MB combined. Original Moneycontrol XLSX workflows have been tested; native Screener downloads and binary XLS source files have not been independently validated against supplied originals. Currency conversion is not performed.
 
+For the original PDF workflow, select **Documents** on a saved case. Confirm the legal issuer, stage the original and register the reviewed filing. Fresh databases support the registry. Existing databases require an explicit owner-authorized v3 migration. [Document walkthrough and migration commands](docs/phase-2.1A-document-registry.md)
+
 ## Testing and reproducibility
 
 ```cmd
@@ -143,11 +150,13 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Opt-in AI interpretation and structured claim validation
 - [x] Add local financial report history, exact reuse and explicit regeneration
 - [x] Migrate the saved database to schema v2 and verify financial payload preservation
+- [x] Migrate the saved database to schema v3 and verify the pre-migration backup and financial parity
 - [x] Add the financial field and validation foundation
 - [ ] Complete representative hosted AI acceptance
 - [x] Add the approved receivables growth comparison and evidence-grounded lead
 - [ ] Verify and consolidate research methodologies
-- [ ] Annual report and prospectus ingestion
+- [x] Register original annual report and prospectus PDFs with version and publication history
+- [ ] Extract traceable text and tables from registered PDFs
 - [ ] Document embeddings, hybrid retrieval and evidence citations
 - [ ] Research-backed hybrid forensic investigations
 - [ ] Point-in-time historical evaluation and comparative benchmarks
@@ -159,6 +168,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [Financial methodology](docs/financial-methodology.md)
 - [Financial foundation and current architecture walkthrough](docs/phase-2.0.3B.1-financial-foundation.md)
 - [Receivables comparison, admission decisions and current walkthrough](docs/phase-2.0.3B.2-receivables-comparison.md)
+- [Document registry, version history and v3 migration](docs/phase-2.1A-document-registry.md)
 - [Research context](docs/RESEARCH_CONTEXT.md)
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)

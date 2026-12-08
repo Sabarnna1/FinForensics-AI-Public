@@ -1,5 +1,7 @@
 # Phase 1.3A SQLite storage and migration
 
+This document records the financial schema and legacy migration. A fresh installation now creates schema v3. Existing databases follow the explicit report migration to v2 and document registry migration to v3. [Registry schema, backup, restoration and documented checks](phase-2.1A-document-registry.md)
+
 ## From case blobs to relational history
 
 Phase 1.2 kept one `cases(id TEXT PRIMARY KEY, payload TEXT NOT NULL)` row per case. The JSON payload held company metadata, all statements, and assigned and unassigned Benford samples. The separate `period_revisions(id, case_id, payload, archived_at)` table stored old statement snapshots without a foreign key. A list or small edit loaded a whole case payload.

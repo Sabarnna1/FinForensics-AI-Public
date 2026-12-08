@@ -36,6 +36,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_api_cases__case_id__documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cleanup */
+        post: operations["cleanup_api_cases__case_id__documents_cleanup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/issuer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Issuer */
+        post: operations["confirm_issuer_api_cases__case_id__documents_issuer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register */
+        post: operations["register_api_cases__case_id__documents_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage */
+        post: operations["stage_api_cases__case_id__documents_stage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/stage/{upload_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Discard */
+        delete: operations["discard_api_cases__case_id__documents_stage__upload_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/operative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operative */
+        get: operations["operative_api_cases__case_id__documents__series_id__operative_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_cases__case_id__documents__series_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_cases__case_id__documents__series_id__versions__version__get"];
+        put?: never;
+        post?: never;
+        /** Delete */
+        delete: operations["delete_api_cases__case_id__documents__series_id__versions__version__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publication */
+        post: operations["publication_api_cases__case_id__documents__series_id__versions__version__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/original": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Original */
+        get: operations["original_api_cases__case_id__documents__series_id__versions__version__original_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Scope */
+        post: operations["correct_scope_api_cases__case_id__documents__series_id__versions__version__scope_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{key}": {
         parameters: {
             query?: never;
@@ -1156,6 +1361,52 @@ export interface components {
             /** Values */
             values: (number | string | null)[];
         };
+        /** DiscardedUpload */
+        DiscardedUpload: {
+            /**
+             * Status
+             * @default discarded
+             * @constant
+             */
+            status?: "discarded";
+        };
+        /** DocumentCleanup */
+        DocumentCleanup: {
+            /** Expired Uploads */
+            expired_uploads: number;
+            /** Originals Removed */
+            originals_removed: number;
+            /** Temporary Files Removed */
+            temporary_files_removed: number;
+        };
+        /** DocumentDeletion */
+        DocumentDeletion: {
+            /**
+             * Original
+             * @enum {string}
+             */
+            original: "removed" | "retained_for_other_filing" | "cleanup_pending";
+            /** Series Id */
+            series_id: string;
+            /**
+             * Status
+             * @default deleted
+             * @constant
+             */
+            status?: "deleted";
+            /** Version */
+            version: number;
+        };
+        /** DocumentPage */
+        DocumentPage: {
+            /** Filings */
+            filings: components["schemas"]["FilingSeries"][];
+            issuer: components["schemas"]["IssuerLink"] | null;
+            /** Max File Bytes */
+            max_file_bytes: number;
+            /** Next After */
+            next_after: string | null;
+        };
         /** DocumentedAmount */
         "DocumentedAmount-Input": {
             /** Raw */
@@ -1260,6 +1511,116 @@ export interface components {
             /** Optional Metadata */
             optional_metadata: string[];
         };
+        /** FilingDetail */
+        FilingDetail: {
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "annual_report" | "drhp" | "rhp" | "prospectus" | "financial_statement" | "exchange_filing";
+            /** Events */
+            events: components["schemas"]["PublicationEvent"][];
+            filing: components["schemas"]["FilingVersion"];
+            issuer: components["schemas"]["IssuerLink"];
+            /** Label */
+            label: string;
+            /** Scope History */
+            scope_history: components["schemas"]["ScopeReview"][];
+        };
+        /** FilingHistory */
+        FilingHistory: {
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "annual_report" | "drhp" | "rhp" | "prospectus" | "financial_statement" | "exchange_filing";
+            /** Label */
+            label: string;
+            /** Versions */
+            versions: components["schemas"]["FilingVersion"][];
+        };
+        /** FilingIdentity */
+        FilingIdentity: {
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "annual_report" | "drhp" | "rhp" | "prospectus" | "financial_statement" | "exchange_filing";
+            /** Label */
+            label: string;
+        };
+        /** FilingKey */
+        FilingKey: {
+            /** Series Id */
+            series_id: string;
+            /** Version */
+            version: number;
+        };
+        /** FilingScope */
+        FilingScope: {
+            /** Currency */
+            currency?: string | null;
+            /** Fiscal End */
+            fiscal_end?: string | null;
+            /** Fiscal Start */
+            fiscal_start?: string | null;
+            /** Reporting Basis */
+            reporting_basis?: ("Standalone" | "Consolidated" | "Both") | null;
+        };
+        /** FilingSeries */
+        FilingSeries: {
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "annual_report" | "drhp" | "rhp" | "prospectus" | "financial_statement" | "exchange_filing";
+            /** Label */
+            label: string;
+            latest_registered: components["schemas"]["FilingVersion"];
+            /** Series Id */
+            series_id: string;
+        };
+        /** FilingVersion */
+        FilingVersion: {
+            /** Byte Count */
+            byte_count: number;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Display Filename */
+            display_filename: string | null;
+            /**
+             * Extraction Status
+             * @enum {string}
+             */
+            extraction_status: "pending" | "revoked";
+            /** Metadata Version */
+            metadata_version: number;
+            /** Page Count */
+            page_count: number;
+            /** Registered At */
+            registered_at: string;
+            scope: components["schemas"]["ScopeReview"];
+            /** Series Id */
+            series_id: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "registered" | "deleted";
+            /** Supersedes */
+            supersedes: number | null;
+            /** Uploaded At */
+            uploaded_at: string;
+            /** Version */
+            version: number;
+            /**
+             * Version Kind
+             * @enum {string}
+             */
+            version_kind: "original" | "revised" | "restated" | "corrigendum";
+        };
         /** FinancialBrief */
         FinancialBrief: {
             /** Alternative Explanations */
@@ -1338,6 +1699,25 @@ export interface components {
          * @enum {string}
          */
         Issue: "missing_inputs" | "zero_denominator" | "indeterminate" | "negative_denominator" | "non_finite" | "numerical_underflow" | "invalid_input" | "missing_formula_cache" | "incompatible_periods" | "not_applicable" | "model_not_configured" | "incomplete_components" | "unsuitable_sample" | "no_observations";
+        /** IssuerInput */
+        IssuerInput: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /** Legal Name */
+            legal_name?: string | null;
+            /** Related Case */
+            related_case?: string | null;
+        };
+        /** IssuerLink */
+        IssuerLink: {
+            /** Issuer Id */
+            issuer_id: string;
+            /** Legal Name */
+            legal_name: string;
+        };
         /** LineMetadata */
         LineMetadata: {
             /** Basis */
@@ -1380,6 +1760,26 @@ export interface components {
             source: string;
             /** Value */
             value: number;
+        };
+        /** OperativeFiling */
+        OperativeFiling: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            filing?: components["schemas"]["FilingVersion"] | null;
+            /**
+             * Policy
+             * @default filing-calendar-date-v1
+             * @constant
+             */
+            policy?: "filing-calendar-date-v1";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_available" | "publication_unknown" | "ambiguous_chronology" | "operative" | "withdrawn" | "revoked";
         };
         /** Period */
         Period: {
@@ -1451,6 +1851,81 @@ export interface components {
             message: string;
             /** Parameter */
             parameter?: string | null;
+        };
+        /** PublicationChange */
+        PublicationChange: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "publish" | "withdraw" | "reinstate";
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /** Corrects Event */
+            corrects_event?: number | null;
+            publication: components["schemas"]["PublicationInput"];
+            /** Withdrawal Event */
+            withdrawal_event?: number | null;
+        };
+        /** PublicationEvent */
+        PublicationEvent: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "publish" | "withdraw" | "reinstate";
+            /** Available On */
+            available_on: string | null;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "issuer" | "exchange" | "regulator" | "local";
+            /** Corrects Event */
+            corrects_event: number | null;
+            /** Effective On */
+            effective_on: string | null;
+            /** Event Id */
+            event_id: number;
+            /** Publication Date */
+            publication_date: string | null;
+            /** Receipt */
+            receipt: string | null;
+            /** Recorded At */
+            recorded_at: string;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Source */
+            source: string | null;
+            /** Withdrawal Event */
+            withdrawal_event: number | null;
+        };
+        /** PublicationInput */
+        PublicationInput: {
+            /** Available On */
+            available_on?: string | null;
+            /**
+             * Channel
+             * @default local
+             * @enum {string}
+             */
+            channel?: "issuer" | "exchange" | "regulator" | "local";
+            /** Effective On */
+            effective_on?: string | null;
+            /** Publication Date */
+            publication_date?: string | null;
+            /** Receipt */
+            receipt?: string | null;
+            /**
+             * Reviewed
+             * @default false
+             */
+            reviewed?: boolean;
+            /** Source */
+            source?: string | null;
         };
         /** Ratio */
         Ratio: {
@@ -1552,6 +2027,29 @@ export interface components {
              */
             scope: "disclosed_intervals" | "disclosed_closes" | "closing_month";
         };
+        /** RegisterDocument */
+        RegisterDocument: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            filing?: components["schemas"]["FilingIdentity"] | null;
+            publication?: components["schemas"]["PublicationInput"];
+            scope?: components["schemas"]["FilingScope"];
+            /** Series Id */
+            series_id?: string | null;
+            /** Supersedes */
+            supersedes?: number | null;
+            /** Upload Id */
+            upload_id: string;
+            /**
+             * Version Kind
+             * @default original
+             * @enum {string}
+             */
+            version_kind?: "original" | "revised" | "restated" | "corrigendum";
+        };
         /** ReportingSeries */
         ReportingSeries: {
             /**
@@ -1627,6 +2125,30 @@ export interface components {
             /** Payload */
             payload: components["schemas"]["BriefResponse"] | components["schemas"]["DeterministicBrief"] | null;
             report: components["schemas"]["BriefReportSummary"];
+        };
+        /** ScopeCorrection */
+        ScopeCorrection: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            scope: components["schemas"]["FilingScope"];
+        };
+        /** ScopeReview */
+        ScopeReview: {
+            /** Currency */
+            currency?: string | null;
+            /** Fiscal End */
+            fiscal_end?: string | null;
+            /** Fiscal Start */
+            fiscal_start?: string | null;
+            /** Reporting Basis */
+            reporting_basis?: ("Standalone" | "Consolidated" | "Both") | null;
+            /** Review */
+            review: number;
+            /** Reviewed At */
+            reviewed_at: string;
         };
         /** SemanticDiagnostic */
         SemanticDiagnostic: {
@@ -1852,6 +2374,31 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** UploadPreview */
+        UploadPreview: {
+            /** Byte Count */
+            byte_count: number;
+            /** Display Filename */
+            display_filename: string;
+            /** Existing Registrations */
+            existing_registrations: components["schemas"]["FilingKey"][];
+            /** Expires At */
+            expires_at: number;
+            /** Page Count */
+            page_count: number;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Status
+             * @default staged
+             * @constant
+             */
+            status?: "staged";
+            /** Upload Id */
+            upload_id: string;
+            /** Uploaded At */
+            uploaded_at: string;
+        };
         /** ValidationProblem */
         ValidationProblem: {
             /**
@@ -2025,6 +2572,1009 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    list_documents_api_cases__case_id__documents_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                after?: string | null;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPage"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    cleanup_api_cases__case_id__documents_cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentCleanup"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirm_issuer_api_cases__case_id__documents_issuer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssuerInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuerLink"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    register_api_cases__case_id__documents_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stage_api_cases__case_id__documents_stage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    discard_api_cases__case_id__documents_stage__upload_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscardedUpload"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    operative_api_cases__case_id__documents__series_id__operative_get: {
+        parameters: {
+            query: {
+                as_of: string;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperativeFiling"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    history_api_cases__case_id__documents__series_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingHistory"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    detail_api_cases__case_id__documents__series_id__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    delete_api_cases__case_id__documents__series_id__versions__version__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDeletion"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publication_api_cases__case_id__documents__series_id__versions__version__events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    original_api_cases__case_id__documents__series_id__versions__version__original_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    correct_scope_api_cases__case_id__documents__series_id__versions__version__scope_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

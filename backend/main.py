@@ -43,6 +43,9 @@ from .local_access import BrowserWriteOrigin
 from .models import COLUMNS, DOCUMENTED_FIELDS, FIELDS, METADATA, OPTIONAL_METADATA, CompanyCase, DigitSample, non_finite_amount
 from .store import PeriodConflict, Repository, case_id, read_sample
 from .store_schema import DatabaseError, sqlite
+from .document_routes import LocalDocumentAccess, document_error_response, document_router, is_document_path
+from .document_storage import DocumentError, DocumentLimits
+from .document_store import DocumentStore
 from .staging import StagingError, StagingLimits, WorkbookStaging
 from .workbooks import direct_case, mapped_case, preview_direct, scan_workbooks
 from .exports import CSV_MEDIA, XLSX_MEDIA, export_case, export_revisions
@@ -153,29 +156,42 @@ def staged_request_body():
 
 
 def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, allowed_hosts=None,
-               llm_settings=None, brief_provider=None):
+               llm_settings=None, brief_provider=None, document_limits=None):
     repository = Repository(database_path or os.getenv("FINFORENSICS_DB", "data/finforensics.sqlite3"))
     cache = AnalysisCache(cache_enabled)
     staging = WorkbookStaging(staging_limits or StagingLimits.from_env())
     llm_settings = llm_settings or Settings.from_env()
     briefs = BriefService(llm_settings, brief_provider or create_provider(llm_settings))
     reports = ReportService(repository, briefs)
+    documents = DocumentStore(repository, document_limits or DocumentLimits.from_env())
 
     async def reap_uploads():
         while True:
             await asyncio.sleep(min(30, staging.limits.ttl))
             staging.cleanup()
 
+    async def expire_document_uploads():
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await run_in_threadpool(documents.expire)
+            except DocumentError:
+                logging.getLogger(__name__).warning("Local PDF staging cleanup is pending.")
+
     @asynccontextmanager
     async def lifespan(_application):
         await run_in_threadpool(repository.initialize)
         cleanup_task = asyncio.create_task(reap_uploads())
+        document_cleanup_task = asyncio.create_task(expire_document_uploads())
         try:
             yield
         finally:
             cleanup_task.cancel()
+            document_cleanup_task.cancel()
             with suppress(asyncio.CancelledError):
                 await cleanup_task
+            with suppress(asyncio.CancelledError):
+                await document_cleanup_task
 
     application = FastAPI(title="FinForensics AI", version="0.3.0", lifespan=lifespan, max_body_size=REQUEST_LIMIT)
     application.state.analysis_cache = cache
@@ -183,10 +199,15 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     if allowed_hosts is None:
         allowed_hosts = ["localhost", "127.0.0.1"] + (["testserver"] if database_path is not None else [])
     application.add_middleware(BrowserWriteOrigin, origins=origins)
+    application.add_middleware(LocalDocumentAccess)
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts, www_redirect=False)
     application.add_middleware(CORSMiddleware, allow_origins=origins,
                                allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"], expose_headers=["Retry-After"])
     demo = {case_id(case): case for case in demo_cases()}
+
+    @application.exception_handler(DocumentError)
+    async def document_failure(_request, exc):
+        return document_error_response(exc)
 
     @application.exception_handler(DatabaseError)
     @application.exception_handler(sqlite.OperationalError)
@@ -196,6 +217,9 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
 
     @application.exception_handler(RequestValidationError)
     async def safe_validation_error(request, exc):
+        if is_document_path(request.url.path):
+            return document_error_response(DocumentError(422, "invalid_document_metadata",
+                "Check the document identifiers, dates, required metadata and review confirmation."))
         if "/ai-brief" in request.url.path or "/ai-reports" in request.url.path:
             known = {"body", "path", "query", *BriefReportQuery.model_fields, "consent", "report_id", "deterministic", "regenerate"}
             return JSONResponse(status_code=422, headers={"Cache-Control": "no-store"}, content={"detail": [
@@ -644,6 +668,8 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
                                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         raise HTTPException(404, "Unknown template")
 
+    # Match existing financial routes before FastAPI initializes the included document router.
+    application.include_router(document_router(documents))
     return application
 
 

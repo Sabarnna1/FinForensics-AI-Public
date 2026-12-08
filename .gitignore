@@ -43,6 +43,7 @@ assignments/
 /models/
 *.local.md
 *.sqlite*
+*.documents/
 *.db
 *.db-*
 *.db.*

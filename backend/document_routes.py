@@ -1,0 +1,212 @@
+"""Local-only typed routes for original issuer filings."""
+
+import asyncio
+import ipaddress
+from typing import Annotated
+from urllib.parse import quote
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from python_multipart.multipart import parse_options_header
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers, MutableHeaders, UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.requests import ClientDisconnect
+
+from .contracts import ApiError
+from .document_contracts import (
+    CalendarDate, DiscardedUpload, DocumentCleanup, DocumentDeletion, DocumentPage, FilingDetail, FilingHistory, IssuerInput, IssuerLink, ObjectId,
+    OperativeFiling, Positive, PublicationChange, RegisterDocument, ScopeCorrection, UploadPreview,
+)
+from .document_storage import BLOCK_SIZE, DocumentError, storage_error, too_large
+
+METADATA_BYTES = 16 * 1024
+UPLOAD_OVERHEAD = 16 * 1024
+UPLOAD_SECONDS = 60
+
+
+def is_document_path(path):
+    if "/documents" not in path:
+        return False
+    segments = path.split("/")
+    return len(segments) >= 5 and segments[1:3] == ["api", "cases"] and segments[4] == "documents"
+
+
+def document_error_response(error):
+    return JSONResponse({"detail": str(error), "code": error.code}, status_code=error.status,
+                        headers={"Cache-Control": "no-store"})
+
+
+class LocalDocumentAccess:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not is_document_path(scope["path"]):
+            await self.app(scope, receive, send)
+            return
+        try:
+            local = scope.get("client") and ipaddress.ip_address(scope["client"][0]).is_loopback
+        except ValueError:
+            local = False
+        if not local:
+            await document_error_response(DocumentError(403, "document_local_only", "Documents are available only on the local API."))(scope, receive, send)
+            return
+
+        async def no_cache(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        await self.app(scope, receive, no_cache)
+
+
+async def bounded_body(request, limit, file_limit):
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise too_large(file_limit)
+        yield chunk
+
+
+class CompleteMultipart(MultiPartParser):
+    completed = False
+
+    def on_end(self):
+        self.completed = True
+
+    async def parse(self):
+        form = await super().parse()
+        if not self.completed:
+            # An unfinished file may never have been added to FormData.
+            for file in self._files_to_close_on_error:
+                file.close()
+            raise MultiPartException("Missing closing multipart boundary")
+        return form
+
+
+async def stage_document(store, case_id, request):
+    file_limit = store.limits.file_bytes
+    limit = file_limit + UPLOAD_OVERHEAD
+    headers = request.headers
+    declared = headers.get("content-length")
+    if declared is not None and (not declared.isascii() or not declared.isdecimal() or len(declared) > 10):
+        raise DocumentError(400, "invalid_upload_length", "The upload length header is invalid.")
+    if declared is not None and int(declared) > limit:
+        raise too_large(file_limit)
+    content_type = headers.get("content-type", "")
+    kind, options = parse_options_header(content_type[:256])
+    if len(content_type) > 256 or kind != b"multipart/form-data" or not 1 <= len(options.get(b"boundary", b"")) <= 70:
+        raise DocumentError(415, "unsupported_upload", "Send one PDF as a multipart file upload.")
+    if not store.storage.slots.acquire(blocking=False):
+        raise DocumentError(429, "document_upload_busy", "Wait for an active PDF upload to finish.")
+    try:
+        try:
+            async with asyncio.timeout(UPLOAD_SECONDS):
+                # This parser spills files to temporary storage after 1 MiB and closes them on failure.
+                form = await CompleteMultipart(Headers(scope=request.scope), bounded_body(request, limit, file_limit),
+                                               max_files=1, max_fields=0).parse()
+        except TimeoutError as error:
+            raise DocumentError(408, "document_upload_timeout", "The PDF upload did not finish in time.") from error
+        except (MultiPartException, ClientDisconnect) as error:
+            raise DocumentError(400, "invalid_multipart_upload", "The PDF upload was incomplete or malformed.") from error
+        try:
+            upload = form.get("file")
+            if not isinstance(upload, UploadFile):
+                raise DocumentError(422, "pdf_file_required", "Choose a PDF before uploading.")
+            if upload.size is not None and upload.size > file_limit:
+                raise too_large(file_limit)
+            return await run_in_threadpool(store.stage, case_id, upload.filename or "", upload.file)
+        finally:
+            await form.close()
+    except OSError as error:
+        raise storage_error() from error
+    finally:
+        store.storage.slots.release()
+
+
+def document_router(store):
+    router = APIRouter(prefix="/api/cases/{case_id}/documents", tags=["documents"], responses={
+        code: {"model": ApiError} for code in (403, 404, 409, 422, 503)
+    })
+    size_response = {413: {"model": ApiError}}
+
+    @router.get("", response_model=DocumentPage)
+    def list_documents(case_id: str, limit: Annotated[int, Query(ge=1, le=50)] = 20, after: ObjectId | None = None):
+        return store.list(case_id, limit, after)
+
+    @router.post("/issuer", response_model=IssuerLink, status_code=201, max_body_size=METADATA_BYTES, responses=size_response)
+    def confirm_issuer(case_id: str, metadata: IssuerInput):
+        return store.link_issuer(case_id, metadata)
+
+    @router.post("/stage", response_model=UploadPreview, status_code=201, responses={
+        code: {"model": ApiError} for code in (400, 408, 413, 415, 429)
+    }, openapi_extra={"requestBody": {
+        "required": True, "content": {"multipart/form-data": {"schema": {
+            "type": "object", "required": ["file"], "additionalProperties": False,
+            "properties": {"file": {"type": "string", "format": "binary"}},
+        }}}
+    }})
+    async def stage(case_id: str, request: Request):
+        return await stage_document(store, case_id, request)
+
+    @router.delete("/stage/{upload_id}", response_model=DiscardedUpload)
+    def discard(case_id: str, upload_id: ObjectId):
+        store.discard(case_id, upload_id)
+        return {"status": "discarded"}
+
+    @router.post("/register", response_model=FilingDetail, status_code=201, max_body_size=METADATA_BYTES,
+                 responses={**size_response, 410: {"model": ApiError}})
+    def register(case_id: str, metadata: RegisterDocument):
+        return store.register(case_id, metadata)
+
+    @router.post("/cleanup", response_model=DocumentCleanup)
+    def cleanup(case_id: str):
+        return store.cleanup(case_id)
+
+    @router.get("/{series_id}/versions", response_model=FilingHistory)
+    def history(case_id: str, series_id: ObjectId):
+        return store.history(case_id, series_id)
+
+    @router.get("/{series_id}/operative", response_model=OperativeFiling)
+    def operative(case_id: str, series_id: ObjectId, as_of: CalendarDate):
+        return store.operative(case_id, series_id, as_of)
+
+    @router.get("/{series_id}/versions/{version}", response_model=FilingDetail)
+    def detail(case_id: str, series_id: ObjectId, version: Positive):
+        return store.detail(case_id, series_id, version)
+
+    @router.post("/{series_id}/versions/{version}/scope", response_model=FilingDetail, max_body_size=METADATA_BYTES, responses=size_response)
+    def correct_scope(case_id: str, series_id: ObjectId, version: Positive, metadata: ScopeCorrection):
+        return store.correct_scope(case_id, series_id, version, metadata)
+
+    @router.post("/{series_id}/versions/{version}/events", response_model=FilingDetail, max_body_size=METADATA_BYTES, responses=size_response)
+    def publication(case_id: str, series_id: ObjectId, version: Positive, metadata: PublicationChange):
+        return store.publication(case_id, series_id, version, metadata)
+
+    @router.delete("/{series_id}/versions/{version}", response_model=DocumentDeletion)
+    def delete(case_id: str, series_id: ObjectId, version: Positive):
+        return store.delete(case_id, series_id, version)
+
+    @router.get("/{series_id}/versions/{version}/original", response_class=StreamingResponse, responses={200: {
+        "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+        "headers": {"Content-Disposition": {"schema": {"type": "string"}}},
+    }})
+    def original(case_id: str, series_id: ObjectId, version: Positive):
+        file, name, size = store.original(case_id, series_id, version)
+
+        async def blocks():
+            try:
+                while block := await run_in_threadpool(file.read, BLOCK_SIZE):
+                    yield block
+            finally:
+                file.close()
+
+        return StreamingResponse(blocks(), media_type="application/octet-stream", headers={
+            "Content-Disposition": "attachment; filename=original.pdf; filename*=UTF-8''" + quote(name, safe=""),
+            "Content-Length": str(size), "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox",
+            "Cache-Control": "no-store",
+        })
+
+    return router

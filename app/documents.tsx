@@ -1,0 +1,315 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { API, ApiError, json, request, upload, type Summary } from "./api";
+import type { components } from "./api.generated";
+
+type Schema = components["schemas"];
+type FilingDetail = Schema["FilingDetail"];
+type FilingVersion = Schema["FilingVersion"];
+type FilingHistory = Schema["FilingHistory"];
+type FilingScope = Schema["FilingScope"];
+type Operative = Schema["OperativeFiling"];
+
+const kinds: Record<Schema["FilingIdentity"]["document_type"], string> = {
+  annual_report: "Annual report", drhp: "DRHP", rhp: "RHP", prospectus: "Prospectus",
+  financial_statement: "Financial statements", exchange_filing: "Exchange filing",
+};
+const eligibility: Record<Operative["state"], string> = {
+  not_available: "No reviewed release by this date", publication_unknown: "Publication evidence needs review",
+  ambiguous_chronology: "Publication dates or actions conflict", operative: "Operative filing",
+  withdrawn: "Withdrawn by this date", revoked: "Original access revoked",
+};
+
+const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim() || null;
+const checked = (data: FormData, name: string) => data.get(name) === "on";
+const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+const today = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
+
+function readScope(data: FormData): FilingScope {
+  return { fiscal_start: text(data, "fiscalStart"), fiscal_end: text(data, "fiscalEnd"), currency: text(data, "currency")?.toUpperCase(),
+    reporting_basis: text(data, "basis") as FilingScope["reporting_basis"] };
+}
+
+function readPublication(data: FormData): Schema["PublicationInput"] {
+  return { channel: text(data, "channel") as Schema["PublicationInput"]["channel"], receipt: text(data, "receipt"),
+    source: text(data, "source"), publication_date: text(data, "publicationDate"), available_on: text(data, "availableOn"),
+    effective_on: text(data, "effectiveOn"), reviewed: checked(data, "reviewed") };
+}
+
+function ScopeFields({ scope }: { scope?: FilingScope }) {
+  return <div className="document-fields">
+    <label>Fiscal start<input type="date" name="fiscalStart" defaultValue={scope?.fiscal_start ?? ""}/></label>
+    <label>Fiscal end<input type="date" name="fiscalEnd" defaultValue={scope?.fiscal_end ?? ""}/></label>
+    <label>Reporting basis<select name="basis" aria-label="Reporting basis" defaultValue={scope?.reporting_basis ?? ""}>
+      <option value="">Unknown or not applicable</option><option>Standalone</option><option>Consolidated</option><option>Both</option>
+    </select></label>
+    <label>Currency<input name="currency" maxLength={3} pattern="[A-Za-z]{3}" placeholder="e.g. INR" defaultValue={scope?.currency ?? ""}/></label>
+  </div>;
+}
+
+function PublicationFields() {
+  return <>
+    <div className="document-fields">
+      <label>Publication channel<select name="channel" aria-label="Publication channel" defaultValue="local">
+        <option value="local">Local record, unverified</option><option value="issuer">Issuer</option>
+        <option value="exchange">Exchange</option><option value="regulator">Regulator</option>
+      </select></label>
+      <label>Source receipt<input name="receipt" maxLength={160} placeholder="Stable filing or attachment reference"/></label>
+      <label>Publication date<input name="publicationDate" type="date"/></label>
+      <label>First public availability<input name="availableOn" type="date"/></label>
+      <label>Operative date<input name="effectiveOn" type="date"/></label>
+      <label>Source reference<input name="source" maxLength={500} placeholder="Issuer notice, exchange receipt or official URL"/></label>
+    </div>
+    <label className="document-check"><input type="checkbox" name="reviewed"/>
+      I verified availability and operative dates against the recorded source.</label>
+  </>;
+}
+
+function Status({ filing }: { filing: FilingVersion }) {
+  return <span className="pill neutral">{filing.status === "deleted" ? "Deleted" : "Registered · Extraction pending"}</span>;
+}
+
+export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summary[] }) {
+  const base = `/api/cases/${encodeURIComponent(caseId)}/documents`;
+  const [page, setPage] = useState<Schema["DocumentPage"]>();
+  const [file, setFile] = useState<File>();
+  const [stage, setStage] = useState<Schema["UploadPreview"]>();
+  const [history, setHistory] = useState<FilingHistory>();
+  const [detail, setDetail] = useState<FilingDetail>();
+  const [operative, setOperative] = useState<Operative>();
+  const [replace, setReplace] = useState<FilingVersion>();
+  const [issuerMode, setIssuerMode] = useState("new");
+  const [at, setAt] = useState(today);
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [migration, setMigration] = useState(false);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    request<Schema["DocumentPage"]>(base, { signal: abort.signal }).then(setPage).catch(problem => {
+      if (abort.signal.aborted) return;
+      setMigration(problem instanceof ApiError && problem.code === "document_migration_required");
+      setError(problem.message);
+    });
+    return () => abort.abort();
+  }, [base]);
+
+  function action(label: string, work: () => Promise<void>) {
+    if (busy) return;
+    setBusy(label); setError(""); setNotice("");
+    void work().catch(problem => setError(problem instanceof Error ? problem.message : "The document request failed."))
+      .finally(() => setBusy(""));
+  }
+
+  async function refresh() {
+    setPage(await request<Schema["DocumentPage"]>(base));
+  }
+
+  async function inspect(series: string, version: number) {
+    const [nextHistory, nextDetail, nextOperative] = await Promise.all([
+      request<FilingHistory>(`${base}/${series}/versions`),
+      request<FilingDetail>(`${base}/${series}/versions/${version}`),
+      request<Operative>(`${base}/${series}/operative?as_of=${at}`),
+    ]);
+    setDetail(nextDetail); setHistory(nextHistory); setOperative(nextOperative);
+  }
+
+  function confirmIssuer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    action("Linking issuer…", async () => {
+      await request<Schema["IssuerLink"]>(`${base}/issuer`, json("POST", {
+        confirmed: checked(data, "confirmed"), ...(issuerMode === "new" ? { legal_name: text(data, "legalName") } : { related_case: text(data, "relatedCase") }),
+      }));
+      await refresh();
+    });
+  }
+
+  function register(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!stage) return;
+    const data = new FormData(event.currentTarget);
+    action("Registering original…", async () => {
+      const filing = replace ? { series_id: replace.series_id, supersedes: replace.version, version_kind: text(data, "versionKind") }
+        : { filing: { document_type: text(data, "documentType"), label: text(data, "filingLabel") } };
+      const created = await request<FilingDetail>(`${base}/register`, json("POST", {
+        upload_id: stage.upload_id, ...filing, scope: readScope(data), publication: readPublication(data), confirmed: checked(data, "confirmed"),
+      }));
+      setStage(undefined); setFile(undefined); setReplace(undefined);
+      setNotice(`Registered ${created.label}, version ${created.filing.version}.`);
+      await Promise.all([refresh(), inspect(created.filing.series_id, created.filing.version)]);
+    });
+  }
+
+  const selected = detail?.filing;
+  const selectedRoute = selected && `${base}/${selected.series_id}/versions/${selected.version}`;
+
+  function revise(event: FormEvent<HTMLFormElement>, type: "scope" | "events") {
+    event.preventDefault();
+    if (!selected || !selectedRoute) return;
+    const data = new FormData(event.currentTarget);
+    const payload = type === "scope" ? { scope: readScope(data) } : {
+      action: text(data, "eventAction"), publication: readPublication(data),
+      corrects_event: text(data, "corrects") ? Number(data.get("corrects")) : null,
+      withdrawal_event: text(data, "withdrawal") ? Number(data.get("withdrawal")) : null,
+    };
+    action("Recording metadata…", async () => {
+      await request<FilingDetail>(`${selectedRoute}/${type}`, json("POST", { ...payload, confirmed: checked(data, "confirmed") }));
+      setNotice(type === "scope" ? "Recorded a new reporting metadata review." : "Recorded publication evidence.");
+      await Promise.all([refresh(), inspect(selected.series_id, selected.version)]);
+    });
+  }
+
+  return <section className="panel document-panel" aria-label="Issuer documents" aria-busy={!!busy}>
+    <div className="panel-head"><div><h3>Issuer documents</h3><p>{page?.issuer?.legal_name || "Original PDFs for this saved investigation"}</p></div></div>
+    <div className="document-body">
+      {error && <p className="error-banner" role="alert">{error}</p>}
+      {migration && <p>Use a new local database for a trial. An existing database needs the explicit v3 migration.</p>}
+      {busy && <p role="status">{busy}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {!page && !error && <p role="status">Loading documents…</p>}
+      {page && !page.issuer && <form className="document-card" onSubmit={confirmIssuer}>
+        <h4>Confirm legal issuer</h4>
+        <div className="document-fields">
+          <label>Issuer relationship<select aria-label="Issuer relationship" value={issuerMode} onChange={event => setIssuerMode(event.target.value)}>
+            <option value="new">Create a confirmed issuer</option><option value="link">Link to a previously confirmed case</option>
+          </select></label>
+          {issuerMode === "new" ? <label>Issuer legal name<input name="legalName" required maxLength={160}/></label>
+            : <label>Related saved case<select name="relatedCase" aria-label="Related saved case" required defaultValue=""><option value="" disabled>Select a case</option>
+              {cases.filter(item => item.id !== caseId).map(item => <option key={item.id} value={item.id}>{item.company} · {item.universe}</option>)}
+            </select></label>}
+        </div>
+        <label className="document-check"><input type="checkbox" name="confirmed" required/>I verified the legal entity for this case.</label>
+        <button className="button primary" disabled={!!busy}>Confirm issuer</button>
+      </form>}
+      {page?.issuer && <>
+        <div className="document-card">
+          <h4>{replace ? `Replace ${page.filings.find(item => item.series_id === replace.series_id)?.label ?? "filing"} version ${replace.version}` : "Register a new filing"}</h4>
+          {!stage ? <form onSubmit={event => {
+            event.preventDefault();
+            if (file) action("Uploading and checking PDF structure…", async () => setStage(await request<Schema["UploadPreview"]>(`${base}/stage`, upload(file))));
+          }}>
+            <label>Original PDF<input type="file" accept="application/pdf,.pdf" required onChange={event => setFile(event.target.files?.[0])}/></label>
+            <p>Maximum {size(page.max_file_bytes)}. Upload stages a file for review.</p>
+            <button className="button primary" disabled={!file || !!busy}>Stage PDF</button>
+            {replace && <button type="button" className="button" onClick={() => setReplace(undefined)} disabled={!!busy}>Cancel replacement</button>}
+          </form> : <form onSubmit={register}>
+            <p><strong>Staged</strong> · {stage.display_filename} · {size(stage.byte_count)} · {stage.page_count} pages</p>
+            <p>Expires {new Date(stage.expires_at * 1000).toLocaleString()}.</p>
+            {stage.existing_registrations.length > 0 && <p role="status">Exact bytes already registered in {stage.existing_registrations.length} filing version(s).</p>}
+            <div className="document-fields">
+              {replace ? <label>Replacement kind<select name="versionKind" aria-label="Replacement kind" defaultValue="revised">
+                <option value="revised">Revised</option><option value="restated">Restated</option><option value="corrigendum">Corrigendum</option>
+              </select></label> : <>
+                <label>Document type<select name="documentType" aria-label="Document type">{Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+                <label>Filing series label<input name="filingLabel" required maxLength={160} placeholder="e.g. FY2025 annual report"/></label>
+              </>}
+            </div>
+            <h5>Reporting scope</h5><p>Leave details blank if the filing has a different scope or you cannot verify the metadata.</p>
+            <ScopeFields scope={replace?.scope}/>
+            <h5>Publication evidence</h5><PublicationFields/>
+            <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed the issuer, filing identity and metadata.</label>
+            <button className="button primary" disabled={!!busy}>Register PDF</button>
+            <button type="button" className="button" disabled={!!busy} onClick={() => action("Discarding staged file…", async () => {
+              await request<Schema["DiscardedUpload"]>(`${base}/stage/${stage.upload_id}`, { method: "DELETE" });
+              setStage(undefined); setFile(undefined);
+            })}>Discard stage</button>
+          </form>}
+        </div>
+        <div className="document-card">
+          <h4>Registered filings</h4>
+          {!page.filings.length && <p>No filings registered.</p>}
+          <ul className="document-list">
+            {page.filings.map(item => <li key={item.series_id}>
+              <div><strong>{item.label}</strong><p>{kinds[item.document_type]} · Latest registered v{item.latest_registered.version}</p></div>
+              <Status filing={item.latest_registered}/>
+              <button className="button" onClick={() => action("Loading filing history…", () => inspect(item.series_id, item.latest_registered.version))} disabled={!!busy}
+                aria-label={`Inspect ${item.label}`}>Inspect</button>
+            </li>)}
+          </ul>
+          {page.next_after && <button className="button" disabled={!!busy} onClick={() => action("Loading filings…", async () => {
+            const next = await request<Schema["DocumentPage"]>(`${base}?after=${page.next_after}`);
+            setPage({ ...next, filings: [...page.filings, ...next.filings] });
+          })}>Show more</button>}
+        </div>
+      </>}
+      {detail && history && selected && <div className="document-card">
+        <h4>{detail.label}</h4>
+        <form className="document-inline" onSubmit={event => {
+          event.preventDefault();
+          action("Checking publication eligibility…", async () => setOperative(await request<Operative>(`${base}/${selected.series_id}/operative?as_of=${at}`)));
+        }}>
+          <label>As-of date<input type="date" value={at} required onChange={event => setAt(event.target.value)}/></label>
+          <button className="button" disabled={!!busy}>Check operative filing</button>
+        </form>
+        {operative && <p>{operative.as_of} · {eligibility[operative.state]}{operative.filing ? ` · Version ${operative.filing.version}` : ""}</p>}
+        <div className="document-inline">
+          <label>Filing version<select aria-label="Filing version" disabled={!!busy} value={selected.version} onChange={event => {
+            const version = Number(event.target.value);
+            action("Loading version…", () => inspect(selected.series_id, version));
+          }}>{history.versions.map(item => <option value={item.version} key={item.version}>Version {item.version} · {item.version_kind}{item.deleted_at ? " · Deleted" : ""}</option>)}</select></label>
+          {!stage && <button className="button" disabled={!!busy} onClick={() => setReplace(history.versions[0])}>Register new version</button>}
+        </div>
+        <Status filing={selected}/>
+        <dl className="document-fields document-facts">
+          <div><dt>Original filename</dt><dd>{selected.display_filename ?? "Revoked"}</dd></div>
+          <div><dt>Original size</dt><dd>{size(selected.byte_count)} · {selected.page_count} pages</dd></div>
+          <div><dt>Fiscal period</dt><dd>{[selected.scope.fiscal_start, selected.scope.fiscal_end].filter(Boolean).join(" to ") || "Unknown"}</dd></div>
+          <div><dt>Reporting scope</dt><dd>{[selected.scope.reporting_basis, selected.scope.currency].filter(Boolean).join(" · ") || "Unknown"}</dd></div>
+          <div><dt>Uploaded</dt><dd>{new Date(selected.uploaded_at).toLocaleString()}</dd></div>
+          <div><dt>SHA-256</dt><dd><code>{selected.sha256}</code></dd></div>
+        </dl>
+        <h5>Publication history</h5>
+        <ol className="document-list publication-list">{detail.events.map(item => <li key={item.event_id}>
+          <div><strong>{item.action === "publish" ? "Publication" : item.action === "withdraw" ? "Withdrawal" : "Reinstatement"} #{item.event_id}</strong>
+            <p>{item.reviewed ? "Reviewed" : "Review required"} · {item.channel} · Published {item.publication_date ?? "unknown"}</p>
+            <p>Available {item.available_on ?? "unknown"} · Operative {item.effective_on ?? "unknown"}{item.corrects_event ? ` · Corrects #${item.corrects_event}` : ""}</p>
+            {item.source && <p>{item.source}{item.receipt ? ` · ${item.receipt}` : ""}</p>}
+          </div>
+        </li>)}</ol>
+        {selected.status === "registered" && <>
+          <details className="document-review" key={`scope-${selected.version}-${selected.scope.review}`}>
+            <summary>Correct reporting metadata</summary>
+            <form onSubmit={event => revise(event, "scope")}>
+              <ScopeFields scope={selected.scope}/>
+              <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed the corrected scope.</label>
+              <button className="button" disabled={!!busy}>Save scope review</button>
+            </form>
+          </details>
+          <details className="document-review" key={`events-${selected.version}-${detail.events.length}`}>
+            <summary>Record publication action or correction</summary>
+            <form onSubmit={event => revise(event, "events")}>
+              <div className="document-fields">
+                <label>Action<select name="eventAction" aria-label="Action"><option value="publish">Publication</option><option value="withdraw">Withdrawal</option><option value="reinstate">Reinstatement</option></select></label>
+                <label>Correct prior event<select name="corrects" aria-label="Correct prior event"><option value="">New evidence</option>{detail.events.map(item => <option key={item.event_id} value={item.event_id}>#{item.event_id} · {item.action}</option>)}</select></label>
+                <label>Withdrawal being reversed<select name="withdrawal" aria-label="Withdrawal being reversed"><option value="">None</option>{detail.events.filter(item => item.action === "withdraw").map(item => <option key={item.event_id} value={item.event_id}>#{item.event_id}</option>)}</select></label>
+              </div>
+              <PublicationFields/>
+              <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed this action and its source.</label>
+              <button className="button" disabled={!!busy}>Save publication evidence</button>
+            </form>
+          </details>
+          <div className="document-inline">
+            <a className="button" href={`${API}${selectedRoute}/original`}>Download original</a>
+            <button className="button" disabled={!!busy} onClick={() => {
+              if (!window.confirm("Delete this registered version and revoke access to its original? Shared originals and backups may remain.")) return;
+              action("Revoking document access…", async () => {
+                const deleted = await request<Schema["DocumentDeletion"]>(`${selectedRoute}`, { method: "DELETE" });
+                setDetail(undefined); setHistory(undefined); setOperative(undefined);
+                setNotice(deleted.original === "cleanup_pending" ? "Access revoked. Original-file cleanup is pending."
+                  : deleted.original === "retained_for_other_filing" ? "Access revoked. Another filing still references the original."
+                  : "Access revoked and the stored original removed.");
+                await Promise.all([refresh(), inspect(selected.series_id, selected.version)]);
+              });
+            }}>Delete version</button>
+          </div>
+        </>}
+      </div>}
+    </div>
+  </section>;
+}

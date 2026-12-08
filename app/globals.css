@@ -283,3 +283,26 @@ dialog::backdrop { background: #0b192ccb; }
 .audit-table .audit-change-modified { background: #e7effa; color: #28486e; }
 .audit-panel .workbook-block { min-width: 0; }
 @media (max-width: 640px) { .audit-sources { grid-template-columns: minmax(0, 1fr); } }
+
+.document-body { display: grid; gap: 12px; padding: 0 14px 14px; }
+.document-card { display: grid; min-width: 0; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.document-card form,.document-card details[open] { min-width: 0; }
+.document-card h4 { font-weight: 740; }
+.document-card h5 { margin-top: 8px; font-weight: 700; }
+.document-card p,.document-card dd,.document-card li { overflow-wrap: anywhere; }
+.document-card p,.document-card dt { color: var(--muted); font-size: .85rem; }
+.document-card form > * { margin-bottom: 8px; }
+.document-card label { display: grid; min-width: 0; gap: 4px; font-size: .86rem; font-weight: 660; }
+.document-card label input:not([type="checkbox"]),.document-card select { width: 100%; min-width: 0; }
+.document-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px 12px; }
+.document-card .document-check,.document-inline { display: flex; flex-wrap: wrap; align-items: end; gap: 7px; }
+.document-card .document-check { align-items: center; justify-content: start; }
+.document-card .button:not(.primary) { border-color: var(--border); background: #fff; color: #304356; }
+.document-card form > .button + .button { margin-inline-start: 6px; }
+.document-card .pill { justify-self: start; white-space: normal; }
+.document-list { display: grid; gap: 5px; padding: 0; }
+.document-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; background: #f5f8fa; border-radius: 6px; }
+.document-list li > div { flex: 1 1 180px; min-width: 0; }
+.document-facts { font-size: .88rem; }
+.document-review summary { cursor: pointer; color: var(--teal); }
+.document-review form { margin-top: 8px; }

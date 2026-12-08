@@ -15,7 +15,7 @@ def main():
         backup = Repository(args.database).migrate_reports()
     except DatabaseError as error:
         parser.exit(1, f"{error}\n")
-    print(f"Schema v2 verified. Pre-migration backup: {backup}" if backup else "Existing schema v2 and database integrity verified.")
+    print(f"Schema v2 verified. Pre-migration backup: {backup}" if backup else "Existing report schema and database integrity verified.")
 
 
 if __name__ == "__main__":

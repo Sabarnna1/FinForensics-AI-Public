@@ -5,7 +5,10 @@ from pathlib import Path
 from threading import Lock
 
 from .models import MERGED_VINTAGE_WARNING, CompanyCase, DigitSample, Statement, different_exact_period, same_amount
-from .store_schema import DatabaseError, REPORT_SCHEMA, REPORT_TABLES, SCHEMA, TABLES, VERSION, backup_database, open_connection, sqlite
+from .store_schema import (
+    DOCUMENT_SCHEMA, DOCUMENT_TABLES, REPORT_SCHEMA, REPORT_TABLES, REPORT_VERSION, SCHEMA, TABLES, VERSION,
+    DatabaseError, backup_database, open_connection, sqlite,
+)
 
 
 class PeriodConflict(ValueError):
@@ -215,17 +218,20 @@ class Repository:
             con.execute("PRAGMA user_version = 1")
             if not legacy:
                 self._add_report_schema(con, None)
+                self._add_document_schema(con, None)
         except (sqlite.Error, ValueError) as error:
             recovery = f" Backup: {backup}." if backup else ""
             raise DatabaseError(f"SQLite migration rolled back. {str(error).splitlines()[0]}.{recovery}") from error
 
     @staticmethod
     def _verify_schema(con, version):
-        if version not in (1, VERSION):
-            raise DatabaseError(f"Unsupported SQLite schema version {version}. Expected 1 or {VERSION}.")
+        if version not in (1, REPORT_VERSION, VERSION):
+            raise DatabaseError(f"Unsupported SQLite schema version {version}. Expected schema 1 through {VERSION}.")
         tables = {row[0] for row in con.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-        required = TABLES | REPORT_TABLES if version == VERSION else TABLES
-        if (not required <= tables or (version == 1 and REPORT_TABLES & tables)
+        required = TABLES | REPORT_TABLES if version >= REPORT_VERSION else TABLES
+        if version == VERSION:
+            required |= DOCUMENT_TABLES
+        if (not required <= tables or (REPORT_TABLES | DOCUMENT_TABLES) & (tables - required)
                 or not con.execute("SELECT 1 FROM schema_migrations WHERE version=?", (version,)).fetchone()):
             raise DatabaseError("SQLite schema does not match the recorded version.")
 
@@ -234,11 +240,26 @@ class Repository:
         for statement in REPORT_SCHEMA:
             con.execute(statement)
         con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
-                    (VERSION, "Add versioned financial brief storage", backup.name if backup else None))
+                    (REPORT_VERSION, "Add versioned financial brief storage", backup.name if backup else None))
+        con.execute(f"PRAGMA user_version = {REPORT_VERSION}")
+
+    @staticmethod
+    def _add_document_schema(con, backup):
+        for statement in DOCUMENT_SCHEMA:
+            con.execute(statement)
+        con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
+                    (VERSION, "Add local issuer filings and publication history", backup.name if backup else None))
         con.execute(f"PRAGMA user_version = {VERSION}")
 
     def migrate_reports(self):
         """Explicitly upgrade an existing v1 file with a consistent, verified pre-v2 backup."""
+        return self._upgrade(1, REPORT_VERSION, self._add_report_schema, "Report")
+
+    def migrate_documents(self):
+        """Explicitly upgrade an existing v2 file with a consistent, verified pre-v3 backup."""
+        return self._upgrade(REPORT_VERSION, VERSION, self._add_document_schema, "Document")
+
+    def _upgrade(self, expected, target, apply, label):
         if not self.path.is_file():
             raise DatabaseError("The selected database file does not exist.")
         backup = None
@@ -248,17 +269,20 @@ class Repository:
                     con.execute("BEGIN IMMEDIATE")
                     version = con.execute("PRAGMA user_version").fetchone()[0]
                     self._verify_schema(con, version)
-                    if version == 1:
+                    if version < expected:
+                        raise DatabaseError(f"Apply the explicit v{expected} migration first.")
+                    if version == expected:
                         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-                        backup = backup_database(self.path, self.path.with_name(f"{self.path.name}.pre-v2-{stamp}.sqlite3"))
-                        self._add_report_schema(con, backup)
+                        backup = backup_database(self.path, self.path.with_name(f"{self.path.name}.pre-v{target}-{stamp}.sqlite3"))
+                        apply(con, backup)
+                        self._verify_schema(con, target)
                     if con.execute("PRAGMA foreign_key_check").fetchone() or con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                        raise DatabaseError("Report migration failed SQLite integrity or foreign key checks.")
+                        raise DatabaseError(f"{label} migration failed SQLite integrity or foreign key checks.")
                 self._initialized = False
             return backup
         except (sqlite.Error, OSError, DatabaseError) as error:
             recovery = f" Verified backup: {backup}." if backup else ""
-            raise DatabaseError(f"Report migration rolled back. {error}.{recovery}") from error
+            raise DatabaseError(f"{label} migration rolled back. {error}.{recovery}") from error
 
     def connect(self):
         self.initialize()
@@ -485,7 +509,7 @@ class ReportStore:
     @property
     def available(self):
         self.repository.initialize()
-        return self.repository.schema_version == VERSION
+        return self.repository.schema_version >= REPORT_VERSION
 
     def page(self, scope, before_id, limit):
         with closing(self.repository.connect()) as con:
