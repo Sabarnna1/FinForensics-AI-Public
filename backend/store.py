@@ -6,7 +6,8 @@ from threading import Lock
 
 from .models import MERGED_VINTAGE_WARNING, CompanyCase, DigitSample, Statement, different_exact_period, same_amount
 from .store_schema import (
-    DOCUMENT_SCHEMA, DOCUMENT_TABLES, REPORT_SCHEMA, REPORT_TABLES, REPORT_VERSION, SCHEMA, TABLES, VERSION,
+    DOCUMENT_SCHEMA, DOCUMENT_TABLES, DOCUMENT_VERSION, EXTRACTION_SCHEMA, EXTRACTION_TABLES,
+    REPORT_SCHEMA, REPORT_TABLES, REPORT_VERSION, SCHEMA, TABLES, VERSION,
     DatabaseError, backup_database, open_connection, sqlite,
 )
 
@@ -219,19 +220,22 @@ class Repository:
             if not legacy:
                 self._add_report_schema(con, None)
                 self._add_document_schema(con, None)
+                self._add_extraction_schema(con, None)
         except (sqlite.Error, ValueError) as error:
             recovery = f" Backup: {backup}." if backup else ""
             raise DatabaseError(f"SQLite migration rolled back. {str(error).splitlines()[0]}.{recovery}") from error
 
     @staticmethod
     def _verify_schema(con, version):
-        if version not in (1, REPORT_VERSION, VERSION):
+        if version not in (1, REPORT_VERSION, DOCUMENT_VERSION, VERSION):
             raise DatabaseError(f"Unsupported SQLite schema version {version}. Expected schema 1 through {VERSION}.")
         tables = {row[0] for row in con.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         required = TABLES | REPORT_TABLES if version >= REPORT_VERSION else TABLES
-        if version == VERSION:
+        if version >= DOCUMENT_VERSION:
             required |= DOCUMENT_TABLES
-        if (not required <= tables or (REPORT_TABLES | DOCUMENT_TABLES) & (tables - required)
+        if version == VERSION:
+            required |= EXTRACTION_TABLES
+        if (not required <= tables or (REPORT_TABLES | DOCUMENT_TABLES | EXTRACTION_TABLES) & (tables - required)
                 or not con.execute("SELECT 1 FROM schema_migrations WHERE version=?", (version,)).fetchone()):
             raise DatabaseError("SQLite schema does not match the recorded version.")
 
@@ -248,7 +252,15 @@ class Repository:
         for statement in DOCUMENT_SCHEMA:
             con.execute(statement)
         con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
-                    (VERSION, "Add local issuer filings and publication history", backup.name if backup else None))
+                    (DOCUMENT_VERSION, "Add local issuer filings and publication history", backup.name if backup else None))
+        con.execute(f"PRAGMA user_version = {DOCUMENT_VERSION}")
+
+    @staticmethod
+    def _add_extraction_schema(con, backup):
+        for statement in EXTRACTION_SCHEMA:
+            con.execute(statement)
+        con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
+                    (VERSION, "Add scoped native PDF extraction generations", backup.name if backup else None))
         con.execute(f"PRAGMA user_version = {VERSION}")
 
     def migrate_reports(self):
@@ -257,7 +269,10 @@ class Repository:
 
     def migrate_documents(self):
         """Explicitly upgrade an existing v2 file with a consistent, verified pre-v3 backup."""
-        return self._upgrade(REPORT_VERSION, VERSION, self._add_document_schema, "Document")
+        return self._upgrade(REPORT_VERSION, DOCUMENT_VERSION, self._add_document_schema, "Document")
+
+    def migrate_extractions(self):
+        return self._upgrade(DOCUMENT_VERSION, VERSION, self._add_extraction_schema, "Extraction")
 
     def _upgrade(self, expected, target, apply, label):
         if not self.path.is_file():

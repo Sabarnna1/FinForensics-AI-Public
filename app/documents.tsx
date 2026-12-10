@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { API, ApiError, json, request, upload, type Summary } from "./api";
 import type { components } from "./api.generated";
+import { DocumentExtractionPanel } from "./document-extraction";
 
 type Schema = components["schemas"];
 type FilingDetail = Schema["FilingDetail"];
@@ -70,7 +71,12 @@ function PublicationFields() {
 }
 
 function Status({ filing }: { filing: FilingVersion }) {
-  return <span className="pill neutral">{filing.status === "deleted" ? "Deleted" : "Registered · Extraction pending"}</span>;
+  const statuses: Record<FilingVersion["extraction_status"], string> = {
+    pending: "Extraction pending", queued: "Extraction queued", running: "Extracting text",
+    completed: "Extraction awaiting activation", active: "Active extraction available",
+    failed: "Extraction failed", cancelled: "Extraction cancelled", revoked: "Deleted",
+  };
+  return <span className="pill neutral">{statuses[filing.extraction_status]}</span>;
 }
 
 export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summary[] }) {
@@ -80,6 +86,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
   const [stage, setStage] = useState<Schema["UploadPreview"]>();
   const [history, setHistory] = useState<FilingHistory>();
   const [detail, setDetail] = useState<FilingDetail>();
+  const inspectionHeading = useRef<HTMLHeadingElement>(null);
   const [operative, setOperative] = useState<Operative>();
   const [replace, setReplace] = useState<FilingVersion>();
   const [issuerMode, setIssuerMode] = useState("new");
@@ -147,6 +154,9 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
   }
 
   const selected = detail?.filing;
+  useEffect(() => {
+    if (detail) inspectionHeading.current?.focus();
+  }, [detail]);
   const selectedRoute = selected && `${base}/${selected.series_id}/versions/${selected.version}`;
 
   function revise(event: FormEvent<HTMLFormElement>, type: "scope" | "events") {
@@ -225,10 +235,11 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
           <h4>Registered filings</h4>
           {!page.filings.length && <p>No filings registered.</p>}
           <ul className="document-list">
-            {page.filings.map(item => <li key={item.series_id}>
+            {page.filings.map(item => <li key={item.series_id} className={selected?.series_id === item.series_id ? "document-selected" : undefined}>
               <div><strong>{item.label}</strong><p>{kinds[item.document_type]} · Latest registered v{item.latest_registered.version}</p></div>
               <Status filing={item.latest_registered}/>
               <button className="button" onClick={() => action("Loading filing history…", () => inspect(item.series_id, item.latest_registered.version))} disabled={!!busy}
+                aria-current={selected?.series_id === item.series_id ? "true" : undefined}
                 aria-label={`Inspect ${item.label}`}>Inspect</button>
             </li>)}
           </ul>
@@ -239,7 +250,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
         </div>
       </>}
       {detail && history && selected && <div className="document-card">
-        <h4>{detail.label}</h4>
+        <h4 ref={inspectionHeading} tabIndex={-1}>{detail.label}</h4>
         <form className="document-inline" onSubmit={event => {
           event.preventDefault();
           action("Checking publication eligibility…", async () => setOperative(await request<Operative>(`${base}/${selected.series_id}/operative?as_of=${at}`)));
@@ -248,6 +259,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
           <button className="button" disabled={!!busy}>Check operative filing</button>
         </form>
         {operative && <p>{operative.as_of} · {eligibility[operative.state]}{operative.filing ? ` · Version ${operative.filing.version}` : ""}</p>}
+        {operative?.state === "operative" && operative.filing && <Status filing={operative.filing}/>}
         <div className="document-inline">
           <label>Filing version<select aria-label="Filing version" disabled={!!busy} value={selected.version} onChange={event => {
             const version = Number(event.target.value);
@@ -262,8 +274,10 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
           <div><dt>Fiscal period</dt><dd>{[selected.scope.fiscal_start, selected.scope.fiscal_end].filter(Boolean).join(" to ") || "Unknown"}</dd></div>
           <div><dt>Reporting scope</dt><dd>{[selected.scope.reporting_basis, selected.scope.currency].filter(Boolean).join(" · ") || "Unknown"}</dd></div>
           <div><dt>Uploaded</dt><dd>{new Date(selected.uploaded_at).toLocaleString()}</dd></div>
-          <div><dt>SHA-256</dt><dd><code>{selected.sha256}</code></dd></div>
+          <div><dt>SHA-256</dt><dd><details><summary><code>{selected.sha256.slice(0, 12)}…</code></summary><code>{selected.sha256}</code></details></dd></div>
         </dl>
+        {selected.status === "registered" && selectedRoute &&
+          <DocumentExtractionPanel key={selectedRoute} route={selectedRoute}/>}
         <h5>Publication history</h5>
         <ol className="document-list publication-list">{detail.events.map(item => <li key={item.event_id}>
           <div><strong>{item.action === "publish" ? "Publication" : item.action === "withdraw" ? "Withdrawal" : "Reinstatement"} #{item.event_id}</strong>

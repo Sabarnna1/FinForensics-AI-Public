@@ -207,6 +207,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Extraction History */
+        get: operations["extraction_history_api_cases__case_id__documents__series_id__versions__version__extractions_get"];
+        put?: never;
+        /** Queue Extraction */
+        post: operations["queue_extraction_api_cases__case_id__documents__series_id__versions__version__extractions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Extraction Detail */
+        get: operations["extraction_detail_api_cases__case_id__documents__series_id__versions__version__extractions__generation__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate Extraction */
+        post: operations["activate_extraction_api_cases__case_id__documents__series_id__versions__version__extractions__generation__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Extraction */
+        post: operations["cancel_extraction_api_cases__case_id__documents__series_id__versions__version__extractions__generation__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Extraction Pages */
+        get: operations["extraction_pages_api_cases__case_id__documents__series_id__versions__version__extractions__generation__pages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/pages/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Extraction Page */
+        get: operations["extraction_page_api_cases__case_id__documents__series_id__versions__version__extractions__generation__pages__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/documents/{series_id}/versions/{version}/original": {
         parameters: {
             query?: never;
@@ -1496,6 +1599,147 @@ export interface components {
             /** Sheets */
             sheets: string[];
         };
+        /** ExtractionGeneration */
+        ExtractionGeneration: {
+            /** Active */
+            active: boolean;
+            /** Attempted */
+            attempted: number;
+            /** Config */
+            config: {
+                [key: string]: string | number;
+            };
+            /** Config Hash */
+            config_hash: string;
+            /** Coverage */
+            coverage: number;
+            /** Created At */
+            created_at: string;
+            /** Empty Pages */
+            empty_pages: number;
+            /**
+             * Engine
+             * @default pypdf
+             * @constant
+             */
+            engine?: "pypdf";
+            /** Engine Version */
+            engine_version: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Failed Pages */
+            failed_pages: number;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /** Issuer Id */
+            issuer_id: string;
+            /** Last Activated At */
+            last_activated_at: string | null;
+            /** Manifest Sha256 */
+            manifest_sha256: string | null;
+            /** Page Count */
+            page_count: number;
+            /** Processed */
+            processed: number;
+            /** Review Pages */
+            review_pages: number;
+            /** Scan Pages */
+            scan_pages: number;
+            /** Series Id */
+            series_id: string;
+            /** Sha256 */
+            sha256: string;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "completed" | "failed" | "cancelled";
+            /** Successfully Processed */
+            successfully_processed: number;
+            /** Text Pages */
+            text_pages: number;
+            /** Unprocessed Pages */
+            unprocessed_pages: number;
+            /** Version */
+            version: number;
+            /** Warnings */
+            warnings: ("little_native_text" | "fragmented_lines" | "unusual_glyphs" | "parser_warning" | "output_limit" | "page_parse_failed" | "invalid_unicode")[];
+            /** Workspace */
+            workspace: string;
+        };
+        /** ExtractionPage */
+        ExtractionPage: {
+            /** Char Count */
+            char_count: number;
+            /** Config Hash */
+            config_hash: string;
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Engine Version */
+            engine_version: string;
+            /** Generation Id */
+            generation_id: string;
+            /** Issuer Id */
+            issuer_id: string;
+            /** Normalized Text */
+            normalized_text: string;
+            /** Page Index */
+            page_index: number;
+            /** Page Number */
+            page_number: number;
+            /** Pdf Label */
+            pdf_label: string | null;
+            /** Processed At */
+            processed_at: string;
+            /** Series Id */
+            series_id: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "native" | "needs_review" | "suspected_scan" | "empty" | "failed";
+            /** Text */
+            text: string;
+            /** Version */
+            version: number;
+            /** Warnings */
+            warnings: ("little_native_text" | "fragmented_lines" | "unusual_glyphs" | "parser_warning" | "output_limit" | "page_parse_failed" | "invalid_unicode")[];
+            /** Word Count */
+            word_count: number;
+            /** Workspace */
+            workspace: string;
+        };
+        /** ExtractionPageList */
+        ExtractionPageList: {
+            /** Next After */
+            next_after: number | null;
+            /** Pages */
+            pages: components["schemas"]["ExtractionPageSummary"][];
+        };
+        /** ExtractionPageSummary */
+        ExtractionPageSummary: {
+            /** Char Count */
+            char_count: number;
+            /** Page Number */
+            page_number: number;
+            /** Pdf Label */
+            pdf_label: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "native" | "needs_review" | "suspected_scan" | "empty" | "failed";
+            /** Warnings */
+            warnings: ("little_native_text" | "fragmented_lines" | "unusual_glyphs" | "parser_warning" | "output_limit" | "page_parse_failed" | "invalid_unicode")[];
+        };
         /** FieldCatalog */
         FieldCatalog: {
             /** Documented */
@@ -1592,7 +1836,7 @@ export interface components {
              * Extraction Status
              * @enum {string}
              */
-            extraction_status: "pending" | "revoked";
+            extraction_status: "pending" | "revoked" | "queued" | "running" | "completed" | "failed" | "cancelled" | "active";
             /** Metadata Version */
             metadata_version: number;
             /** Page Count */
@@ -3441,6 +3685,511 @@ export interface operations {
             };
             /** @description Content Too Large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extraction_history_api_cases__case_id__documents__series_id__versions__version__extractions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionGeneration"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    queue_extraction_api_cases__case_id__documents__series_id__versions__version__extractions_post: {
+        parameters: {
+            query?: {
+                reextract?: boolean;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionGeneration"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extraction_detail_api_cases__case_id__documents__series_id__versions__version__extractions__generation__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionGeneration"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    activate_extraction_api_cases__case_id__documents__series_id__versions__version__extractions__generation__activate_post: {
+        parameters: {
+            query: {
+                reviewed: boolean;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionGeneration"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    cancel_extraction_api_cases__case_id__documents__series_id__versions__version__extractions__generation__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionGeneration"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extraction_pages_api_cases__case_id__documents__series_id__versions__version__extractions__generation__pages_get: {
+        parameters: {
+            query?: {
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionPageList"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extraction_page_api_cases__case_id__documents__series_id__versions__version__extractions__generation__pages__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionPage"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

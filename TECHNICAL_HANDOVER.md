@@ -1,6 +1,6 @@
 # FinForensics AI technical handover
 
-**Current implementation** Phase 2.1A, application version `0.3.0`
+**Current implementation** Phase 2.1B, application version `0.3.0`
 
 **Audience** A data engineer familiar with Python, SQL, PySpark, and ETL who is new to full-stack and LLM development  
 **Scope** The current repository implementation, its operating limits, and explicitly labelled future options. Paths are relative to the project root.
@@ -10,6 +10,8 @@
 [B.1 data dictionary, implementation walkthrough and validation](docs/phase-2.0.3B.1-financial-foundation.md) · [B.2 current HLD, LLD, formula and verification](docs/phase-2.0.3B.2-receivables-comparison.md)
 
 [2.1A document HLD, LLD, validation and migration runbook](docs/phase-2.1A-document-registry.md)
+
+[2.1B native extraction, owner acceptance and v4 recovery](docs/phase-2.1B-native-extraction.md)
 
 ## 1. High-level design
 
@@ -41,8 +43,8 @@ flowchart LR
 
 | Implemented | Future or outside Phase 1.4 |
 | --- | --- |
-| Manual statements, financial CSV, standard Excel, reviewed original-workbook mapping, an evidence dashboard and exports | Scheduled ingestion, market feeds, PDF extraction, OCR and distributed processing |
-| Local, reviewed PDF registry with scoped originals, immutable filing versions and publication events | Page-level evidence, extraction generations, retrieval and documentary analysis |
+| Manual statements, financial CSV, standard Excel, reviewed original-workbook mapping, an evidence dashboard and exports | Scheduled ingestion, market feeds, OCR and distributed processing |
+| Local, reviewed PDF registry with scoped originals, immutable filing versions, publication events and native page extraction generations | Structured tables, retrieval and documentary analysis |
 | Full annual histories by basis and currency, FAL ratios, three Altman variants, descriptive Moneycontrol digit samples and eligible transaction inference | Foreign exchange conversion, quarterly scoring and benchmark datasets |
 | Local SQLite, transactional revision snapshots, filtered read-only audit pages and audit CSV | Multiuser authorization, tenant isolation, revision restoration, database migrations for a shared service and a managed database |
 | Offline OpenAPI export and TypeScript generation with CI drift checks | Client runtime schema validation |
@@ -326,7 +328,7 @@ erDiagram
 
 The statement primary key starts with the case and reporting series and ends with fiscal year. Closing month is a separate column. Statement JSON carries amounts, source-cell provenance, warnings and dated market equity. Candidate statement observations occupy a separate column so ordinary case reads can omit them. Annual samples reference their exact statement, and a partial unique index permits one unassigned sample per case. Archived revisions retain their standalone statement snapshots after a current period is replaced.
 
-On startup the API uses `Repository.initialize()`. For a version-zero legacy file, SQLite takes a separate verified backup while the migration connection holds an immediate transaction. The migration copies and validates cases and archive rows, checks canonical data and foreign keys, swaps the tables, records schema version 1 and commits. The recovered Phase 1 case receives existing Pydantic defaults for fields added after that release. New databases start at version 3. Existing v1 databases keep their financial and transient brief workflows. Existing v2 databases keep persistent financial reports and require a separate authorized migration for documents. [Financial database runbook](docs/phase-1.3A-database.md) · [Report migration and restore](docs/phase-2.0-llm.md#phase-202--saved-financial-reports) · [Document migration and restore](docs/phase-2.1A-document-registry.md#future-owner-authorized-migration-and-rollback)
+On startup the API uses `Repository.initialize()`. For a version-zero legacy file, SQLite takes a verified backup while the migration connection holds an immediate transaction. It validates cases, archives and foreign keys before committing schema v1. New databases start at v4. Existing v1 databases retain financial and transient brief workflows. V2 adds saved reports, v3 adds the registry and v4 adds native extraction. Each of those upgrades on an existing file requires an explicit migration. The saved database completed the v4 upgrade with independent restoration of its pre-v4 backup, zero foreign-key violations and unchanged financial, registry and report records. [Financial database runbook](docs/phase-1.3A-database.md) · [Report migration](docs/phase-2.0-llm.md#phase-202--saved-financial-reports) · [Registry migration](docs/phase-2.1A-document-registry.md#future-owner-authorized-migration-and-rollback) · [Extraction migration and restore](docs/phase-2.1B-native-extraction.md#explicit-migration-and-restore)
 
 | Pydantic model in `backend/models.py` | Shape and rules |
 | --- | --- |
@@ -651,7 +653,7 @@ Groq and the offline mock return ranked candidate IDs. `backend/brief_service.py
 
 `GET /api/ai/status` reports the configured mode and report-history availability. `POST /api/cases/{key}/ai-brief/budget` estimates the request locally. With schema v2, `POST /api/cases/{key}/ai-brief` can reopen an exact stored result, and `/ai-brief/regenerate` requests a new version. `/ai-brief/fallback` builds or reopens a deterministic report without invoking a provider. Credentials belong in the ignored server `.env`.
 
-`backend/report_service.py` computes exact reuse identities and freshness for accepted payloads. `ReportStore` in `backend/store.py` persists validated briefs and cited source snapshots, separate from the financial facts and computation caches. `app/ai-analyst.tsx` uses the generated contracts for paginated history, reopening, regeneration and confirmed local deletion. The local saved database is on verified schema v3. The migration preserved the report tables. Representative hosted acceptance remains pending. [Report guide and Codex Evidence Pack](docs/phase-2.0-llm.md#phase-202--saved-financial-reports) · [Document registry acceptance](docs/phase-2.1A-document-registry.md#saved-database-and-owner-acceptance)
+`backend/report_service.py` computes exact reuse identities and freshness for accepted payloads. `ReportStore` in `backend/store.py` persists validated briefs and cited source snapshots, separate from the financial facts and computation caches. `app/ai-analyst.tsx` uses the generated contracts for paginated history, reopening, regeneration and confirmed local deletion. The saved database is on verified schema v4 and the report tables remain empty. Representative hosted acceptance remains pending. [Report guide and Codex Evidence Pack](docs/phase-2.0-llm.md#phase-202--saved-financial-reports) · [V4 verification](docs/phase-2.1B-native-extraction.md#saved-v4-checkpoint)
 
 The B.1 calculation and report projections carry the dated-period policy when exact fiscal dates are present. Optional cash-flow and receivables disclosures stay part of the local statement and audit record. A before/after replay reopened a synthetic report saved by the prior checkpoint with its exact evidence and no provider call. Tests also cover staleness from a changed predecessor and preservation of compatible reports after an evidence-only edit.
 

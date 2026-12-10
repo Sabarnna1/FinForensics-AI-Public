@@ -174,7 +174,7 @@ class FilingVersion(FilingKey):
     page_count: int
     scope: ScopeReview
     status: Literal["registered", "deleted"]
-    extraction_status: Literal["pending", "revoked"]
+    extraction_status: Literal["pending", "revoked", "queued", "running", "completed", "failed", "cancelled", "active"]
 
 
 class FilingSeries(FilingIdentity):

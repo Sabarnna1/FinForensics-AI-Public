@@ -46,6 +46,7 @@ from .store_schema import DatabaseError, sqlite
 from .document_routes import LocalDocumentAccess, document_error_response, document_router, is_document_path
 from .document_storage import DocumentError, DocumentLimits
 from .document_store import DocumentStore
+from .document_extraction import DocumentExtraction
 from .staging import StagingError, StagingLimits, WorkbookStaging
 from .workbooks import direct_case, mapped_case, preview_direct, scan_workbooks
 from .exports import CSV_MEDIA, XLSX_MEDIA, export_case, export_revisions
@@ -164,6 +165,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     briefs = BriefService(llm_settings, brief_provider or create_provider(llm_settings))
     reports = ReportService(repository, briefs)
     documents = DocumentStore(repository, document_limits or DocumentLimits.from_env())
+    extractions = DocumentExtraction(documents)
 
     async def reap_uploads():
         while True:
@@ -183,15 +185,19 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
         await run_in_threadpool(repository.initialize)
         cleanup_task = asyncio.create_task(reap_uploads())
         document_cleanup_task = asyncio.create_task(expire_document_uploads())
+        extraction_thread = extractions.start()
         try:
             yield
         finally:
+            extractions.stop.set()
+            extractions.wake.set()
             cleanup_task.cancel()
             document_cleanup_task.cancel()
             with suppress(asyncio.CancelledError):
                 await cleanup_task
             with suppress(asyncio.CancelledError):
                 await document_cleanup_task
+            await run_in_threadpool(extraction_thread.join)
 
     application = FastAPI(title="FinForensics AI", version="0.3.0", lifespan=lifespan, max_body_size=REQUEST_LIMIT)
     application.state.analysis_cache = cache
@@ -669,7 +675,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
         raise HTTPException(404, "Unknown template")
 
     # Match existing financial routes before FastAPI initializes the included document router.
-    application.include_router(document_router(documents))
+    application.include_router(document_router(documents, extractions))
     return application
 
 

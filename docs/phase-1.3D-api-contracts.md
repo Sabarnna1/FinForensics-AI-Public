@@ -29,6 +29,8 @@ Use `api:export` when inspecting just the schema and `api:generate` when updatin
 
 ## Runtime boundaries
 
+The document extraction API uses the saved case and reviewed issuer scope. Generation progress and bounded page metadata are separate from the one-page text response. Text responses use `Cache-Control: no-store` and require the original PDF to match its registered fingerprint. The saved v4 checkpoint verified the extraction route contract, both saved dashboards and registry views and all four financial history and report history scopes. [Extraction endpoints and review workflow](phase-2.1B-native-extraction.md#api-and-review-workflow)
+
 Pydantic validates domain inputs and FastAPI validates JSON responses returned as ordinary objects. Existing cached routes still send pre-serialized JSON to preserve their fast path, while tests validate their actual response bodies through the documented models. The staged confirmation route still streams a size-limited JSON body before Pydantic validation. Its complete request schema is derived from `StagedConfirmation` and embedded in OpenAPI without changing that limit. The legacy multipart `mapping` fields carry JSON text and are interpreted by the existing validators.
 
 Generated TypeScript types constrain compile-time declarations and checked payloads. They do not parse or validate an arbitrary HTTP response at runtime. The fetch helper still handles network errors and both string and structured validation details defensively. Financial calculations, cached lookup behavior and response null semantics remain in the backend.

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from .document_contracts import FilingDetail
 from .document_storage import DocumentError, DocumentStorage, display_filename, storage_error
 from .document_timeline import resolve_operative
-from .store_schema import VERSION, DatabaseError, sqlite
+from .store_schema import DOCUMENT_VERSION, VERSION, DatabaseError, sqlite
 
 WORKSPACE = "local"
 MAX_VERSIONS = 40
@@ -44,14 +44,6 @@ def conflict(code, message):
     return DocumentError(409, code, message)
 
 
-def version_view(row):
-    value = dict(row)
-    value["scope"] = {key: value[key] for key in ("review", "reviewed_at", *SCOPE_FIELDS)}
-    value["status"] = "deleted" if row["deleted_at"] else "registered"
-    value["extraction_status"] = "revoked" if row["deleted_at"] else "pending"
-    return value
-
-
 def filing_identity(row):
     return {"label": row["label"], "document_type": row["document_type"]}
 
@@ -66,7 +58,7 @@ class DocumentStore:
     def connect(self, *, write=False):
         try:
             self.repository.initialize()
-            if self.repository.schema_version < VERSION:
+            if self.repository.schema_version < DOCUMENT_VERSION:
                 raise DocumentError(409, "document_migration_required", "Documents require the explicit local SQLite v3 migration.")
             with closing(self.repository.connect()) as con, con:
                 con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -117,6 +109,20 @@ class DocumentStore:
             raise missing()
         return row
 
+    def version_view(self, con, row):
+        value = dict(row)
+        value["scope"] = {key: value[key] for key in ("review", "reviewed_at", *SCOPE_FIELDS)}
+        value["status"] = "deleted" if row["deleted_at"] else "registered"
+        status = "revoked" if row["deleted_at"] else "pending"
+        if status == "pending" and self.repository.schema_version >= VERSION:
+            key = tuple(row[field] for field in ("workspace", "issuer_id", "series_id", "version"))
+            result = con.execute("SELECT state,active FROM document_extractions" + VERSION_WHERE
+                                 + " ORDER BY active DESC,created_at DESC,id DESC LIMIT 1", key).fetchone()
+            if result:
+                status = "active" if result["active"] else result["state"]
+        value["extraction_status"] = status
+        return value
+
     @staticmethod
     def events(con, scope, version=None):
         query = "SELECT * FROM publication_events" + SERIES_WHERE
@@ -135,7 +141,7 @@ class DocumentStore:
             for series in rows[:limit]:
                 scope = (WORKSPACE, series["issuer_id"], series["series_id"])
                 latest = con.execute(VERSION_SELECT + " ORDER BY v.version DESC LIMIT 1", scope).fetchone()
-                filings.append({**filing_identity(series), "series_id": series["series_id"], "latest_registered": version_view(latest)})
+                filings.append({**filing_identity(series), "series_id": series["series_id"], "latest_registered": self.version_view(con, latest)})
             return {"issuer": issuer, "filings": filings, "next_after": rows[limit - 1]["series_id"] if len(rows) > limit else None,
                     "max_file_bytes": self.limits.file_bytes}
 
@@ -143,11 +149,11 @@ class DocumentStore:
         with self.connect() as con:
             scope, _, series = self.scope_for(con, case_id, series_id)
             rows = con.execute(VERSION_SELECT + " ORDER BY v.version DESC", scope)
-            return {**filing_identity(series), "versions": [version_view(row) for row in rows]}
+            return {**filing_identity(series), "versions": [self.version_view(con, row) for row in rows]}
 
     def _detail(self, con, case_id, series_id, version):
         scope, issuer, series = self.scope_for(con, case_id, series_id)
-        filing = version_view(self.version(con, (*scope, version)))
+        filing = self.version_view(con, self.version(con, (*scope, version)))
         reviews = con.execute("SELECT review, reviewed_at, fiscal_start, fiscal_end, reporting_basis, currency "
                               "FROM filing_scope_reviews" + VERSION_WHERE + " ORDER BY review", (*scope, version))
         return FilingDetail.model_validate({**filing_identity(series), "issuer": issuer, "filing": filing,
@@ -161,7 +167,7 @@ class DocumentStore:
         with self.connect() as con:
             scope, _, _ = self.scope_for(con, case_id, series_id)
             state, row = resolve_operative(list(con.execute(VERSION_SELECT, scope)), self.events(con, scope), as_of)
-            return {"as_of": as_of, "state": state, "filing": version_view(row) if row else None}
+            return {"as_of": as_of, "state": state, "filing": self.version_view(con, row) if row else None}
 
     def stage(self, case_id, filename, stream):
         filename = display_filename(filename)
@@ -336,6 +342,10 @@ class DocumentStore:
             con.execute("UPDATE filing_versions SET deleted_at=COALESCE(deleted_at, ?), display_filename=NULL" + VERSION_WHERE,
                         (timestamp(), *key))
             con.execute("UPDATE publication_events SET receipt=NULL, source=NULL" + VERSION_WHERE, key)
+            if self.repository.schema_version >= VERSION:
+                from .document_extraction import revoke_extractions
+
+                revoke_extractions(con, key)
         # Commit revocation before trying to unlink. Recheck references under the writer lock.
         try:
             with self.connect(write=True) as con:
@@ -355,7 +365,7 @@ class DocumentStore:
         return "removed"
 
     def expire(self):
-        if not self.storage.root.exists() or self.repository.schema_version != VERSION:
+        if not self.storage.root.exists() or self.repository.schema_version < DOCUMENT_VERSION:
             return 0
         with self.connect(write=True) as con:
             rows = con.execute("DELETE FROM document_uploads WHERE workspace=? AND expires_at<=? RETURNING upload_id",

@@ -7,7 +7,8 @@ import pysqlite3 as sqlite
 
 
 REPORT_VERSION = 2
-VERSION = 3
+DOCUMENT_VERSION = 3
+VERSION = 4
 BUSY_TIMEOUT_MS = 10_000
 
 SCHEMA = (
@@ -244,6 +245,66 @@ DOCUMENT_SCHEMA = (
         FOREIGN KEY (workspace, case_id) REFERENCES document_case_issuers(workspace, case_id)
     ) WITHOUT ROWID""",
     "CREATE INDEX document_upload_expiry ON document_uploads(workspace, expires_at)",
+)
+
+
+EXTRACTION_TABLES = {"document_extractions", "document_extraction_pages"}
+EXTRACTION_SCHEMA = (
+    """CREATE UNIQUE INDEX filing_version_source
+        ON filing_versions(workspace, issuer_id, series_id, version, sha256)""",
+    """CREATE TABLE document_extractions (
+        id TEXT PRIMARY KEY,
+        workspace TEXT NOT NULL,
+        issuer_id TEXT NOT NULL,
+        series_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        engine_version TEXT NOT NULL,
+        config_hash TEXT NOT NULL,
+        config_json TEXT NOT NULL CHECK (json_valid(config_json)),
+        state TEXT NOT NULL CHECK (state IN ('queued','running','completed','failed','cancelled')),
+        active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0,1) AND (active=0 OR state='completed')),
+        page_count INTEGER NOT NULL CHECK (page_count > 0),
+        processed INTEGER NOT NULL DEFAULT 0 CHECK (processed BETWEEN 0 AND page_count),
+        text_pages INTEGER NOT NULL DEFAULT 0,
+        review_pages INTEGER NOT NULL DEFAULT 0,
+        scan_pages INTEGER NOT NULL DEFAULT 0,
+        empty_pages INTEGER NOT NULL DEFAULT 0,
+        failed_pages INTEGER NOT NULL DEFAULT 0,
+        text_bytes INTEGER NOT NULL DEFAULT 0,
+        warnings_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(warnings_json)),
+        created_at TEXT NOT NULL,
+        started_at TEXT,
+        finished_at TEXT,
+        last_activated_at TEXT,
+        lease_until INTEGER,
+        error_code TEXT,
+        manifest_sha256 TEXT CHECK (manifest_sha256 IS NULL OR length(manifest_sha256)=64),
+        CHECK (state <> 'completed' OR manifest_sha256 IS NOT NULL),
+        FOREIGN KEY (workspace, issuer_id, series_id, version, sha256)
+            REFERENCES filing_versions(workspace, issuer_id, series_id, version, sha256)
+    ) WITHOUT ROWID""",
+    """CREATE INDEX extraction_filing_history
+        ON document_extractions(workspace, issuer_id, series_id, version, created_at DESC, id DESC)""",
+    """CREATE UNIQUE INDEX extraction_inflight
+        ON document_extractions(workspace, issuer_id, series_id, version) WHERE state IN ('queued','running')""",
+    """CREATE UNIQUE INDEX extraction_running ON document_extractions(state) WHERE state='running'""",
+    """CREATE UNIQUE INDEX extraction_active
+        ON document_extractions(workspace, issuer_id, series_id, version) WHERE active=1""",
+    """CREATE INDEX extraction_queue ON document_extractions(state, created_at, id) WHERE state='queued'""",
+    """CREATE TABLE document_extraction_pages (
+        generation_id TEXT NOT NULL REFERENCES document_extractions(id) ON DELETE CASCADE,
+        page_index INTEGER NOT NULL CHECK (page_index >= 0),
+        pdf_label TEXT,
+        status TEXT NOT NULL CHECK (status IN ('native','needs_review','suspected_scan','empty','failed')),
+        text TEXT NOT NULL,
+        content_sha256 TEXT NOT NULL,
+        char_count INTEGER NOT NULL,
+        warnings TEXT NOT NULL CHECK (json_valid(warnings)),
+        processed_at TEXT NOT NULL,
+        elapsed_ms INTEGER NOT NULL,
+        PRIMARY KEY (generation_id,page_index)
+    ) WITHOUT ROWID""",
 )
 
 

@@ -7,18 +7,20 @@ const workbookPaths = ["balance-sheet", "profit-loss", "cash-flow"].map(name =>
 const visible = locator => locator.waitFor({ state: "visible", timeout: 25000 });
 const briefGeneration = /\/ai-brief(?:\/regenerate)?$/;
 
-function syntheticPdf(width = 72) {
+function syntheticPdf(width = 72, text = "Synthetic operating cash flow 225.60") {
   let body = "%PDF-1.4\n";
+  const stream = `BT /F1 9 Tf 5 45 Td (${text}) Tj ET\n`;
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} 72] /Resources << >> >>`];
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} 72] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${stream.length} >>\nstream\n${stream}endstream`];
   const offsets = [];
   for (const [index, object] of objects.entries()) {
     offsets.push(body.length);
     body += `${index + 1} 0 obj\n${object}\nendobj\n`;
   }
   const crossReference = body.length;
-  body += "xref\n0 4\n0000000000 65535 f \n" + offsets.map(offset => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-  return Buffer.from(body + `trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${crossReference}\n%%EOF\n`);
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` + offsets.map(offset => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  return Buffer.from(body + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${crossReference}\n%%EOF\n`);
 }
 
 export async function browserWorkflows(browser, { api, ui }) {
@@ -474,9 +476,26 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(documents.getByText(/Exact bytes already registered/));
     await docButton("Discard stage").click();
     await docButton("Register new version").click();
-    await stageOriginal(syntheticPdf(90));
+    const plainText = "Synthetic operating cash flow 225.60 <b data-pdf-probe>untrusted content</b>";
+    await stageOriginal(syntheticPdf(90, plainText));
     await confirmPdf("amended-receipt", "2024-09-01");
     await visible(documents.getByText("Registered Synthetic FY2024 filing, version 2."));
+    await docButton("Extract native text").click();
+    await visible(documents.getByText(/Completed · review required · 1 of 1 pages recorded/));
+    await docButton("Inspect page").click();
+    await visible(documents.getByText(plainText, { exact: true }));
+    assert.equal(await documents.locator("[data-pdf-probe]").count(), 0);
+    await documents.getByRole("checkbox", { name: "I reviewed coverage and page limitations" }).check();
+    await docButton("Activate generation").click();
+    await visible(documents.getByRole("status").filter({ hasText: /Active generation/ }));
+    await page.reload();
+    await button("My cases").click();
+    await inspect("Synthetic Browser Ledger").click();
+    await button("Documents").click();
+    await documents.getByRole("button", { name: "Inspect Synthetic FY2024 filing" }).click();
+    await visible(documents.getByRole("status").filter({ hasText: /Active generation/ }));
+    await docButton("Inspect page").click();
+    await visible(documents.getByText(plainText, { exact: true }));
     await docField("As-of date").fill("2024-08-01");
     await docButton("Check operative filing").click();
     await visible(documents.getByText(/2024-08-01 · Operative filing · Version 1/));
@@ -489,13 +508,14 @@ export async function browserWorkflows(browser, { api, ui }) {
     await docButton("Delete version").click();
     await visible(documents.getByText("Access revoked and the stored original removed."));
     assert.equal(await documents.getByRole("link", { name: "Download original" }).count(), 0);
+    assert.equal(await documents.getByText(plainText, { exact: true }).count(), 0);
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await visible(documents.getByRole("heading", { name: "Issuer documents" }));
     }
     assert.equal(briefCount, 7);
-    console.log("PASS PDF review, malformed upload, duplicate staging, immutable versions, as-of selection, original download, deletion and mobile layout");
+    console.log("PASS PDF review, extraction, page provenance, activation across reload, as-of selection, original download, revocation and mobile layout");
 
     await button("Benford & KS").click();
     await select("Digit population", "pool");

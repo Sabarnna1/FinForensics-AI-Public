@@ -1,6 +1,6 @@
 # Phase 1.3A SQLite storage and migration
 
-This document records the financial schema and legacy migration. A fresh installation now creates schema v3. Existing databases follow the explicit report migration to v2 and document registry migration to v3. [Registry schema, backup, restoration and documented checks](phase-2.1A-document-registry.md)
+This document records the financial schema and legacy migration. Fresh databases and the verified saved database use schema v4. Older databases follow explicit migrations for reports in v2, the document registry in v3, and native extraction in v4. Pair database backups with the registered original-file tree when one exists. The saved pre-v4 backup restored independently and all four deterministic reporting series matched. [Registry schema and backup](phase-2.1A-document-registry.md) · [V4 migration and rollback](phase-2.1B-native-extraction.md#explicit-migration-and-restore)
 
 ## From case blobs to relational history
 

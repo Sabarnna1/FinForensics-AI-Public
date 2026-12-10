@@ -19,6 +19,7 @@ from .document_contracts import (
     OperativeFiling, Positive, PublicationChange, RegisterDocument, ScopeCorrection, UploadPreview,
 )
 from .document_storage import BLOCK_SIZE, DocumentError, storage_error, too_large
+from .extraction_contracts import ExtractionGeneration, ExtractionPage, ExtractionPageList
 
 METADATA_BYTES = 16 * 1024
 UPLOAD_OVERHEAD = 16 * 1024
@@ -126,7 +127,7 @@ async def stage_document(store, case_id, request):
         store.storage.slots.release()
 
 
-def document_router(store):
+def document_router(store, extractions):
     router = APIRouter(prefix="/api/cases/{case_id}/documents", tags=["documents"], responses={
         code: {"model": ApiError} for code in (403, 404, 409, 422, 503)
     })
@@ -188,6 +189,40 @@ def document_router(store):
     @router.delete("/{series_id}/versions/{version}", response_model=DocumentDeletion)
     def delete(case_id: str, series_id: ObjectId, version: Positive):
         return store.delete(case_id, series_id, version)
+
+    generations = "/{series_id}/versions/{version}/extractions"
+
+    @router.get(generations, response_model=list[ExtractionGeneration])
+    def extraction_history(case_id: str, series_id: ObjectId, version: Positive):
+        return extractions.list(case_id, series_id, version)
+
+    @router.post(generations, response_model=ExtractionGeneration, status_code=202, responses={429: {"model": ApiError}})
+    def queue_extraction(case_id: str, series_id: ObjectId, version: Positive, reextract: bool = False):
+        return extractions.enqueue(case_id, series_id, version, reextract)
+
+    @router.get(generations + "/{generation}", response_model=ExtractionGeneration)
+    def extraction_detail(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId):
+        return extractions.detail(case_id, series_id, version, generation)
+
+    @router.post(generations + "/{generation}/cancel", response_model=ExtractionGeneration)
+    def cancel_extraction(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId):
+        return extractions.cancel(case_id, series_id, version, generation)
+
+    @router.post(generations + "/{generation}/activate", response_model=ExtractionGeneration)
+    def activate_extraction(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId, reviewed: bool):
+        if not reviewed:
+            raise DocumentError(422, "extraction_review_required", "Confirm review of the extraction and its coverage before activation.")
+        return extractions.activate(case_id, series_id, version, generation)
+
+    @router.get(generations + "/{generation}/pages", response_model=ExtractionPageList)
+    def extraction_pages(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId,
+                         after: Annotated[int, Query(ge=0, le=2000)] = 0,
+                         limit: Annotated[int, Query(ge=1, le=100)] = 30):
+        return extractions.pages(case_id, series_id, version, generation, after, limit)
+
+    @router.get(generations + "/{generation}/pages/{number}", response_model=ExtractionPage)
+    def extraction_page(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId, number: Positive):
+        return extractions.page(case_id, series_id, version, generation, number)
 
     @router.get("/{series_id}/versions/{version}/original", response_class=StreamingResponse, responses={200: {
         "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},

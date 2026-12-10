@@ -306,3 +306,5 @@ dialog::backdrop { background: #0b192ccb; }
 .document-facts { font-size: .88rem; }
 .document-review summary { cursor: pointer; color: var(--teal); }
 .document-review form { margin-top: 8px; }
+.document-native-text { max-height: 28rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.75rem; max-width: 100%; }
+.document-list li.document-selected { outline: 2px solid var(--teal); outline-offset: -2px; }

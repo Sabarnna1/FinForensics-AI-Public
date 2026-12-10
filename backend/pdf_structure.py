@@ -11,12 +11,12 @@ MEMORY_BYTES = 256 * 1024 * 1024
 CPU_SECONDS = 8
 
 
-def limit_resources():
+def limit_resources(memory_bytes=MEMORY_BYTES, cpu_seconds=CPU_SECONDS):
     if os.name != "nt":
         import resource
 
-        resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
-        resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS + 1))
+        resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
         return
 
     import ctypes as c
@@ -42,8 +42,8 @@ def limit_resources():
     job = kernel.CreateJobObjectW(None, None)
     limits = ExtendedLimits()
     limits.basic.flags = 0x100 | 0x002  # Process memory and per-process CPU time.
-    limits.basic.process_time = CPU_SECONDS * 10_000_000
-    limits.process_memory = MEMORY_BYTES
+    limits.basic.process_time = cpu_seconds * 10_000_000
+    limits.process_memory = memory_bytes
     if not job:
         raise OSError("PDF worker could not create a memory-limited job")
     try:

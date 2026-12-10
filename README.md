@@ -6,7 +6,7 @@ A research-driven financial forensic intelligence workspace for Indian listed co
 
 ![Status](https://img.shields.io/badge/status-active%20development-blue) ![Python](https://img.shields.io/badge/Python-3.13-blue) ![Next.js](https://img.shields.io/badge/Next.js-frontend-black) ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)
 
-> **Project status:** Local quantitative analysis and opt-in AI interpretation are implemented. Document ingestion, RAG, hybrid investigation and academic validation are planned. No public deployment or validated fraud-prediction accuracy is claimed.
+> **Project status:** Local quantitative analysis, opt-in financial interpretation, issuer PDF registration and native text review are implemented. Structured document analysis, RAG and academic validation are planned.
 
 ## Why FinForensics AI?
 
@@ -25,6 +25,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Auditability | Source-cell provenance, archived revisions and CSV/Excel exports |
 | AI Financial Analyst | Opt-in Groq interpretation with validated evidence citations and versioned local report history on SQLite v2 |
 | Issuer documents | Reviewed PDF upload, private originals, filing versions and publication history on SQLite v3 |
+| Native PDF extraction | Bounded page extraction, coverage review and generation activation on SQLite v4 |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
@@ -44,7 +45,8 @@ flowchart TD
     F --> P[Reviewed issuer PDF upload]
     P --> S[Private original files and filing registry]
     S --> D
-    S -.-> R[Extraction and hybrid retrieval - planned]
+    S --> X[Bounded native page extraction]
+    X -.-> R[Hybrid retrieval - planned]
     K[Curated accounting knowledge - planned] -.-> R
     R -.-> E
 ```
@@ -126,7 +128,9 @@ The repository is currently private; cloning requires authorised access. Default
 
 Workbook limits: 5 MB per file, 12 workbooks per batch, 25 MB combined. Original Moneycontrol XLSX workflows have been tested; native Screener downloads and binary XLS source files have not been independently validated against supplied originals. Currency conversion is not performed.
 
-For the original PDF workflow, select **Documents** on a saved case. Confirm the legal issuer, stage the original and register the reviewed filing. Fresh databases support the registry. Existing databases require an explicit owner-authorized v3 migration. [Document walkthrough and migration commands](docs/phase-2.1A-document-registry.md)
+For the original PDF workflow, select **Documents** on a saved case. Confirm the legal issuer, stage the original and register the reviewed filing. Registry features require v3 or later. Select **Extract native text** on v4, then inspect physical pages and coverage before choosing whether to activate the generation. A page can contain visible content even when native text is unavailable. Existing databases require explicit owner-authorized migration. [Document walkthrough](docs/phase-2.1A-document-registry.md) · [Disposable owner acceptance](docs/phase-2.1B-native-extraction.md#owner-acceptance-on-a-disposable-database) · [V4 migration and restore](docs/phase-2.1B-native-extraction.md#explicit-migration-and-restore)
+
+The saved database completed the v4 upgrade and independent backup restoration. In a separate disposable database, the owner processed all 609 pages of a genuine annual report, reviewed about 80.6% native-text coverage and confirmed the active generation persisted after reopening. [Owner-observed results](docs/phase-2.1B-native-extraction.md#owner-observed-acceptance) · [Saved migration verification](docs/phase-2.1B-native-extraction.md#saved-v4-checkpoint)
 
 ## Testing and reproducibility
 
@@ -156,7 +160,9 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Add the approved receivables growth comparison and evidence-grounded lead
 - [ ] Verify and consolidate research methodologies
 - [x] Register original annual report and prospectus PDFs with version and publication history
-- [ ] Extract traceable text and tables from registered PDFs
+- [x] Extract native PDF text with traceable physical page provenance
+- [x] Migrate the saved database to schema v4 and verify restore and financial parity
+- [ ] Extract and review structured financial tables
 - [ ] Document embeddings, hybrid retrieval and evidence citations
 - [ ] Research-backed hybrid forensic investigations
 - [ ] Point-in-time historical evaluation and comparative benchmarks
@@ -169,6 +175,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [Financial foundation and current architecture walkthrough](docs/phase-2.0.3B.1-financial-foundation.md)
 - [Receivables comparison, admission decisions and current walkthrough](docs/phase-2.0.3B.2-receivables-comparison.md)
 - [Document registry, version history and v3 migration](docs/phase-2.1A-document-registry.md)
+- [Native PDF extraction, review and explicit v4 migration](docs/phase-2.1B-native-extraction.md)
 - [Research context](docs/RESEARCH_CONTEXT.md)
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)
