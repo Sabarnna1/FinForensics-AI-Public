@@ -158,6 +158,18 @@
         "title": "AltmanResult",
         "type": "object"
       },
+      "AmountPreview": {
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/TextSpan"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "AmountPreview",
+        "type": "object"
+      },
       "Analysis": {
         "additionalProperties": false,
         "properties": {
@@ -4275,6 +4287,92 @@
         "title": "LineMetadata",
         "type": "object"
       },
+      "LocatedAmount": {
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/TextSpan"
+          },
+          "column": {
+            "$ref": "#/components/schemas/TextSpan"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "decimal_value": {
+            "title": "Decimal Value",
+            "type": "string"
+          },
+          "period_end": {
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_kind": {
+            "enum": [
+              "as at",
+              "year ended"
+            ],
+            "title": "Period Kind",
+            "type": "string"
+          },
+          "row": {
+            "$ref": "#/components/schemas/TextSpan"
+          },
+          "scale": {
+            "title": "Scale",
+            "type": "string"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "integer"
+          },
+          "units": {
+            "$ref": "#/components/schemas/TextSpan"
+          }
+        },
+        "required": [
+          "table_id",
+          "row",
+          "column",
+          "basis",
+          "units",
+          "period_end",
+          "period_kind",
+          "currency",
+          "scale",
+          "decimal_value"
+        ],
+        "title": "LocatedAmount",
+        "type": "object"
+      },
+      "LocationReview": {
+        "additionalProperties": false,
+        "properties": {
+          "binding": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Binding",
+            "type": "string"
+          },
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "rationale": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmed",
+          "binding",
+          "rationale"
+        ],
+        "title": "LocationReview",
+        "type": "object"
+      },
       "Magnitude": {
         "additionalProperties": false,
         "properties": {
@@ -6554,6 +6652,334 @@
           "market_equity"
         ],
         "title": "StatementView",
+        "type": "object"
+      },
+      "StructureItem": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocatedAmount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Source-associated candidate. Numeric evidence requires a supported cell and an explicit review in the current binding."
+          },
+          "assessment": {
+            "enum": [
+              "candidate",
+              "supported",
+              "ambiguous"
+            ],
+            "title": "Assessment",
+            "type": "string"
+          },
+          "classification": {
+            "title": "Classification",
+            "type": "string"
+          },
+          "end_page": {
+            "title": "End Page",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "section",
+              "table",
+              "cell"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limitation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limitation"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "page_digest": {
+            "title": "Page Digest",
+            "type": "string"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "page_status": {
+            "enum": [
+              "native",
+              "needs_review",
+              "suspected_scan",
+              "empty",
+              "failed"
+            ],
+            "title": "Page Status",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "pdf_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Label"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "raw_previews": {
+            "description": "Raw page tokens for navigation only. They carry no verified row, period, currency, scale or amount association.",
+            "items": {
+              "$ref": "#/components/schemas/AmountPreview"
+            },
+            "title": "Raw Previews",
+            "type": "array"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TextSpan"
+          }
+        },
+        "required": [
+          "ordinal",
+          "kind",
+          "classification",
+          "page_number",
+          "end_page",
+          "page_digest",
+          "page_status",
+          "source",
+          "assessment"
+        ],
+        "title": "StructureItem",
+        "type": "object"
+      },
+      "StructureView": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "binding": {
+            "title": "Binding",
+            "type": "string"
+          },
+          "config_hash": {
+            "title": "Config Hash",
+            "type": "string"
+          },
+          "empty_pages": {
+            "title": "Empty Pages",
+            "type": "integer"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "failed_pages": {
+            "title": "Failed Pages",
+            "type": "integer"
+          },
+          "generation_id": {
+            "title": "Generation Id",
+            "type": "string"
+          },
+          "issuer_id": {
+            "title": "Issuer Id",
+            "type": "string"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StructureItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "manifest_sha256": {
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "native_pages": {
+            "title": "Native Pages",
+            "type": "integer"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "review_pages": {
+            "title": "Review Pages",
+            "type": "integer"
+          },
+          "scan_pages": {
+            "title": "Scan Pages",
+            "type": "integer"
+          },
+          "scope_review": {
+            "title": "Scope Review",
+            "type": "integer"
+          },
+          "series_id": {
+            "title": "Series Id",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "stale",
+              "not_generated"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "temporal_mode": {
+            "enum": [
+              "filing_inspection",
+              "operative_at_cutoff"
+            ],
+            "title": "Temporal Mode",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "workspace": {
+            "title": "Workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace",
+          "issuer_id",
+          "series_id",
+          "version",
+          "sha256",
+          "generation_id",
+          "config_hash",
+          "manifest_sha256",
+          "scope_review",
+          "engine_version",
+          "method",
+          "binding",
+          "temporal_mode",
+          "as_of",
+          "state",
+          "page_count",
+          "native_pages",
+          "review_pages",
+          "scan_pages",
+          "empty_pages",
+          "failed_pages",
+          "item_count",
+          "warnings",
+          "items",
+          "next_after"
+        ],
+        "title": "StructureView",
+        "type": "object"
+      },
+      "TextSpan": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "title": "TextSpan",
         "type": "object"
       },
       "UploadPreview": {
@@ -9043,6 +9469,467 @@
           }
         },
         "summary": "Extraction Page",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/structure": {
+      "get": {
+        "operationId": "structure_page_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "generation",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Generation",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 6000,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 40,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Structure Page",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "operationId": "generate_structure_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "generation",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Generation",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Generate Structure",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/structure/{ordinal}/review": {
+      "post": {
+        "operationId": "review_location_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure__ordinal__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "generation",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Generation",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "maximum": 6000,
+              "minimum": 1,
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Review Location",
         "tags": [
           "documents"
         ]

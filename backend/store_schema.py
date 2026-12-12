@@ -8,7 +8,8 @@ import pysqlite3 as sqlite
 
 REPORT_VERSION = 2
 DOCUMENT_VERSION = 3
-VERSION = 4
+EXTRACTION_VERSION = 4
+VERSION = 5
 BUSY_TIMEOUT_MS = 10_000
 
 SCHEMA = (
@@ -305,6 +306,29 @@ EXTRACTION_SCHEMA = (
         elapsed_ms INTEGER NOT NULL,
         PRIMARY KEY (generation_id,page_index)
     ) WITHOUT ROWID""",
+)
+
+
+STRUCTURE_TABLES = {"document_structures", "document_structure_items"}
+STRUCTURE_SCHEMA = (
+    """CREATE TABLE document_structures (
+        generation_id TEXT PRIMARY KEY REFERENCES document_extractions(id) ON DELETE CASCADE,
+        binding TEXT NOT NULL CHECK(length(binding)=64),
+        method TEXT NOT NULL, created_at TEXT NOT NULL,
+        item_count INTEGER NOT NULL CHECK(item_count BETWEEN 0 AND 6000),
+        warnings TEXT NOT NULL CHECK(json_valid(warnings))
+    ) WITHOUT ROWID""",
+    """CREATE TABLE document_structure_items (
+        generation_id TEXT NOT NULL REFERENCES document_structures(generation_id) ON DELETE CASCADE,
+        ordinal INTEGER NOT NULL CHECK(ordinal >= 1),
+        page_index INTEGER NOT NULL,
+        payload TEXT NOT NULL CHECK(json_valid(payload)),
+        reviewed_at TEXT, rationale TEXT,
+        CHECK((reviewed_at IS NULL) = (rationale IS NULL)),
+        PRIMARY KEY(generation_id,ordinal),
+        FOREIGN KEY(generation_id,page_index) REFERENCES document_extraction_pages(generation_id,page_index) ON DELETE CASCADE
+    ) WITHOUT ROWID""",
+    """CREATE INDEX structure_by_page ON document_structure_items(generation_id,page_index,ordinal)""",
 )
 
 

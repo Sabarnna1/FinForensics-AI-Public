@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from .document_contracts import FilingDetail
 from .document_storage import DocumentError, DocumentStorage, display_filename, storage_error
 from .document_timeline import resolve_operative
-from .store_schema import DOCUMENT_VERSION, VERSION, DatabaseError, sqlite
+from .store_schema import DOCUMENT_VERSION, EXTRACTION_VERSION, DatabaseError, sqlite
 
 WORKSPACE = "local"
 MAX_VERSIONS = 40
@@ -114,7 +114,7 @@ class DocumentStore:
         value["scope"] = {key: value[key] for key in ("review", "reviewed_at", *SCOPE_FIELDS)}
         value["status"] = "deleted" if row["deleted_at"] else "registered"
         status = "revoked" if row["deleted_at"] else "pending"
-        if status == "pending" and self.repository.schema_version >= VERSION:
+        if status == "pending" and self.repository.schema_version >= EXTRACTION_VERSION:
             key = tuple(row[field] for field in ("workspace", "issuer_id", "series_id", "version"))
             result = con.execute("SELECT state,active FROM document_extractions" + VERSION_WHERE
                                  + " ORDER BY active DESC,created_at DESC,id DESC LIMIT 1", key).fetchone()
@@ -342,7 +342,7 @@ class DocumentStore:
             con.execute("UPDATE filing_versions SET deleted_at=COALESCE(deleted_at, ?), display_filename=NULL" + VERSION_WHERE,
                         (timestamp(), *key))
             con.execute("UPDATE publication_events SET receipt=NULL, source=NULL" + VERSION_WHERE, key)
-            if self.repository.schema_version >= VERSION:
+            if self.repository.schema_version >= EXTRACTION_VERSION:
                 from .document_extraction import revoke_extractions
 
                 revoke_extractions(con, key)

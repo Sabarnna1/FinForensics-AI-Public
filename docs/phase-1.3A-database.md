@@ -1,6 +1,6 @@
 # Phase 1.3A SQLite storage and migration
 
-This document records the financial schema and legacy migration. Fresh databases and the verified saved database use schema v4. Older databases follow explicit migrations for reports in v2, the document registry in v3, and native extraction in v4. Pair database backups with the registered original-file tree when one exists. The saved pre-v4 backup restored independently and all four deterministic reporting series matched. [Registry schema and backup](phase-2.1A-document-registry.md) · [V4 migration and rollback](phase-2.1B-native-extraction.md#explicit-migration-and-restore)
+This document records the financial schema and legacy migration. Fresh databases and the verified saved database use schema v5. Existing database upgrades are explicit for reports in v2, the registry in v3, native extraction in v4 and documentary structure in v5. Pair database backups with the registered original-file tree when one exists. The pre-v5 backup restored independently and all four deterministic reporting series matched. [Registry schema and backup](phase-2.1A-document-registry.md) · [V5 migration and rollback](phase-2.1C-document-structure.md#authorized-saved-v5-checkpoint)
 
 ## From case blobs to relational history
 
@@ -204,3 +204,5 @@ The detail read was slower in this run. It still hydrates the case's full financ
 SQLite retains a single write lock per file. Backups and archives consume disk space. The migration frees the old table pages for reuse and does not automatically compact the file. Full details and exports can still materialize long histories and submitted sample vectors. Opening an old database can require enough time and disk for the backup and transactional conversion.
 
 A future PostgreSQL migration can retain the existing financial engine and repository contract while moving JSON fields to JSONB where useful, filling SQL constraints from the current keys, and implementing concurrency with PostgreSQL transactions and an appropriately scoped connection pool. Validate round-trip precision, ordering, and conflict behavior before cutover.
+
+SQLite v5 binds source locations and their local review records to exact v4 extraction pages. The migration adds two tables and an index. The v4 baseline remains usable for financial workflows and native extraction. [V5 migration, backup and independent restore rehearsal](phase-2.1C-document-structure.md#migration-and-rollback)

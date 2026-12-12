@@ -15,7 +15,7 @@ from .document_storage import DocumentError
 from .document_store import VERSION_WHERE, conflict, missing, timestamp
 from .extraction_contracts import WorkerPage
 from .pdf_text_worker import CONFIG, CONFIG_HASH
-from .store_schema import VERSION
+from .store_schema import EXTRACTION_VERSION
 
 
 QUEUE_LIMIT = 4
@@ -53,7 +53,7 @@ class DocumentExtraction:
         return thread
 
     def _serve(self):
-        if self.store.repository.schema_version < VERSION:
+        if self.store.repository.schema_version < EXTRACTION_VERSION:
             return
         while not self.stop.is_set():
             self.wake.clear()
@@ -66,7 +66,7 @@ class DocumentExtraction:
             self.wake.wait(1)
 
     def _scope(self, con, case_id, series_id, filing_version):
-        if self.store.repository.schema_version < VERSION:
+        if self.store.repository.schema_version < EXTRACTION_VERSION:
             raise conflict("extraction_migration_required", "Native extraction requires the explicit local SQLite v4 migration.")
         scope, _, _ = self.store.scope_for(con, case_id, series_id)
         key = (*scope, filing_version)

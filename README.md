@@ -25,7 +25,8 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Auditability | Source-cell provenance, archived revisions and CSV/Excel exports |
 | AI Financial Analyst | Opt-in Groq interpretation with validated evidence citations and versioned local report history on SQLite v2 |
 | Issuer documents | Reviewed PDF upload, private originals, filing versions and publication history on SQLite v3 |
-| Native PDF extraction | Bounded page extraction, coverage review and generation activation on SQLite v4 |
+| Native PDF extraction | Bounded page extraction, coverage review and generation activation on SQLite v4 or later |
+| Documentary structure | The owner accepted automated Chrome coverage of source-located sections, table identification, raw previews and explicit withholding. The saved database is on verified SQLite v5. Genuine numeric admission is deferred. |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
@@ -130,7 +131,7 @@ Workbook limits: 5 MB per file, 12 workbooks per batch, 25 MB combined. Original
 
 For the original PDF workflow, select **Documents** on a saved case. Confirm the legal issuer, stage the original and register the reviewed filing. Registry features require v3 or later. Select **Extract native text** on v4, then inspect physical pages and coverage before choosing whether to activate the generation. A page can contain visible content even when native text is unavailable. Existing databases require explicit owner-authorized migration. [Document walkthrough](docs/phase-2.1A-document-registry.md) · [Disposable owner acceptance](docs/phase-2.1B-native-extraction.md#owner-acceptance-on-a-disposable-database) · [V4 migration and restore](docs/phase-2.1B-native-extraction.md#explicit-migration-and-restore)
 
-The saved database completed the v4 upgrade and independent backup restoration. In a separate disposable database, the owner processed all 609 pages of a genuine annual report, reviewed about 80.6% native-text coverage and confirmed the active generation persisted after reopening. [Owner-observed results](docs/phase-2.1B-native-extraction.md#owner-observed-acceptance) · [Saved migration verification](docs/phase-2.1B-native-extraction.md#saved-v4-checkpoint)
+The saved database completed the v5 upgrade with independent restoration of the pre-v5 backup and parity across all four financial reporting series. Phase 2.1C automation exercised the genuine Infosys filing and the separate synthetic numeric review path in disposable databases. [Saved migration and recovery](docs/phase-2.1C-document-structure.md#authorized-saved-v5-checkpoint) · [Browser acceptance and timings](docs/phase-2.1C-document-structure.md#automated-chrome-acceptance-and-performance)
 
 ## Testing and reproducibility
 
@@ -162,7 +163,9 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Register original annual report and prospectus PDFs with version and publication history
 - [x] Extract native PDF text with traceable physical page provenance
 - [x] Migrate the saved database to schema v4 and verify restore and financial parity
-- [ ] Extract and review structured financial tables
+- [x] Browse classified sections and table candidates, inspect exact source spans and verify synthetic numeric review in disposable v5 databases
+- [x] Migrate the saved database to schema v5 and verify independent restore and financial parity
+- [ ] Validate genuine financial table reconstruction and numeric admission after the competition
 - [ ] Document embeddings, hybrid retrieval and evidence citations
 - [ ] Research-backed hybrid forensic investigations
 - [ ] Point-in-time historical evaluation and comparative benchmarks
@@ -176,6 +179,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [Receivables comparison, admission decisions and current walkthrough](docs/phase-2.0.3B.2-receivables-comparison.md)
 - [Document registry, version history and v3 migration](docs/phase-2.1A-document-registry.md)
 - [Native PDF extraction, review and explicit v4 migration](docs/phase-2.1B-native-extraction.md)
+- [Source-located structure, table review and disposable v5 walkthrough](docs/phase-2.1C-document-structure.md)
 - [Research context](docs/RESEARCH_CONTEXT.md)
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)

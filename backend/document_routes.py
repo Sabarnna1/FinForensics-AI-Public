@@ -5,7 +5,7 @@ import ipaddress
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from python_multipart.multipart import parse_options_header
 from starlette.concurrency import run_in_threadpool
@@ -18,6 +18,8 @@ from .document_contracts import (
     CalendarDate, DiscardedUpload, DocumentCleanup, DocumentDeletion, DocumentPage, FilingDetail, FilingHistory, IssuerInput, IssuerLink, ObjectId,
     OperativeFiling, Positive, PublicationChange, RegisterDocument, ScopeCorrection, UploadPreview,
 )
+from .document_structure import DocumentStructure
+from .structure_contracts import LocationReview, StructureView
 from .document_storage import BLOCK_SIZE, DocumentError, storage_error, too_large
 from .extraction_contracts import ExtractionGeneration, ExtractionPage, ExtractionPageList
 
@@ -223,6 +225,25 @@ def document_router(store, extractions):
     @router.get(generations + "/{generation}/pages/{number}", response_model=ExtractionPage)
     def extraction_page(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId, number: Positive):
         return extractions.page(case_id, series_id, version, generation, number)
+
+    structure = DocumentStructure(extractions)
+    structure_path = generations + "/{generation}/structure"
+
+    @router.get(structure_path, response_model=StructureView)
+    def structure_page(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId,
+                       after: Annotated[int, Query(ge=0, le=6000)] = 0,
+                       limit: Annotated[int, Query(ge=1, le=40)] = 20,
+                       page: Annotated[int, Query(ge=1, le=2000)] | None = None, as_of: CalendarDate | None = None):
+        return structure.get((case_id, series_id, version, generation, as_of), after, limit, page)
+
+    @router.post(structure_path, response_model=StructureView, responses={429: {"model": ApiError}})
+    def generate_structure(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId, as_of: CalendarDate | None = None):
+        return structure.generate((case_id, series_id, version, generation, as_of))
+
+    @router.post(structure_path + "/{ordinal}/review", response_model=StructureView, max_body_size=METADATA_BYTES)
+    def review_location(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId,
+                        ordinal: Annotated[int, Path(ge=1, le=6000)], review: LocationReview, as_of: CalendarDate | None = None):
+        return structure.review((case_id, series_id, version, generation, as_of), ordinal, review)
 
     @router.get("/{series_id}/versions/{version}/original", response_class=StreamingResponse, responses={200: {
         "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},

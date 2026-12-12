@@ -310,6 +310,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Structure Page */
+        get: operations["structure_page_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure_get"];
+        put?: never;
+        /** Generate Structure */
+        post: operations["generate_structure_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/extractions/{generation}/structure/{ordinal}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Location */
+        post: operations["review_location_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure__ordinal__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/documents/{series_id}/versions/{version}/original": {
         parameters: {
             query?: never;
@@ -784,6 +819,10 @@ export interface components {
             variant: ("fal" | "original" | "nonmanufacturing") | null;
             /** Zone */
             zone: string | null;
+        };
+        /** AmountPreview */
+        AmountPreview: {
+            token: components["schemas"]["TextSpan"];
         };
         /** Analysis */
         Analysis: {
@@ -1986,6 +2025,40 @@ export interface components {
             /** Unit */
             unit?: ("units" | "thousands" | "lakhs" | "millions" | "crores" | "billions") | null;
         };
+        /** LocatedAmount */
+        LocatedAmount: {
+            basis: components["schemas"]["TextSpan"];
+            column: components["schemas"]["TextSpan"];
+            /** Currency */
+            currency: string;
+            /** Decimal Value */
+            decimal_value: string;
+            /** Period End */
+            period_end: string;
+            /**
+             * Period Kind
+             * @enum {string}
+             */
+            period_kind: "as at" | "year ended";
+            row: components["schemas"]["TextSpan"];
+            /** Scale */
+            scale: string;
+            /** Table Id */
+            table_id: number;
+            units: components["schemas"]["TextSpan"];
+        };
+        /** LocationReview */
+        LocationReview: {
+            /** Binding */
+            binding: string;
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /** Rationale */
+            rationale: string;
+        };
         /** Magnitude */
         Magnitude: {
             /** Max */
@@ -2617,6 +2690,120 @@ export interface components {
             source: string;
             /** Warnings */
             warnings: string[];
+        };
+        /** StructureItem */
+        StructureItem: {
+            /** @description Source-associated candidate. Numeric evidence requires a supported cell and an explicit review in the current binding. */
+            amount?: components["schemas"]["LocatedAmount"] | null;
+            /**
+             * Assessment
+             * @enum {string}
+             */
+            assessment: "candidate" | "supported" | "ambiguous";
+            /** Classification */
+            classification: string;
+            /** End Page */
+            end_page: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "section" | "table" | "cell";
+            /** Limitation */
+            limitation?: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Page Digest */
+            page_digest: string;
+            /** Page Number */
+            page_number: number;
+            /**
+             * Page Status
+             * @enum {string}
+             */
+            page_status: "native" | "needs_review" | "suspected_scan" | "empty" | "failed";
+            /** Parent */
+            parent?: number | null;
+            /** Pdf Label */
+            pdf_label?: string | null;
+            /** Rationale */
+            rationale?: string | null;
+            /**
+             * Raw Previews
+             * @description Raw page tokens for navigation only. They carry no verified row, period, currency, scale or amount association.
+             */
+            raw_previews?: components["schemas"]["AmountPreview"][];
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            source: components["schemas"]["TextSpan"];
+        };
+        /** StructureView */
+        StructureView: {
+            /** As Of */
+            as_of: string | null;
+            /** Binding */
+            binding: string;
+            /** Config Hash */
+            config_hash: string;
+            /** Empty Pages */
+            empty_pages: number;
+            /** Engine Version */
+            engine_version: string;
+            /** Failed Pages */
+            failed_pages: number;
+            /** Generation Id */
+            generation_id: string;
+            /** Issuer Id */
+            issuer_id: string;
+            /** Item Count */
+            item_count: number;
+            /** Items */
+            items: components["schemas"]["StructureItem"][];
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /** Method */
+            method: string;
+            /** Native Pages */
+            native_pages: number;
+            /** Next After */
+            next_after: number | null;
+            /** Page Count */
+            page_count: number;
+            /** Review Pages */
+            review_pages: number;
+            /** Scan Pages */
+            scan_pages: number;
+            /** Scope Review */
+            scope_review: number;
+            /** Series Id */
+            series_id: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "stale" | "not_generated";
+            /**
+             * Temporal Mode
+             * @enum {string}
+             */
+            temporal_mode: "filing_inspection" | "operative_at_cutoff";
+            /** Version */
+            version: number;
+            /** Warnings */
+            warnings: string[];
+            /** Workspace */
+            workspace: string;
+        };
+        /** TextSpan */
+        TextSpan: {
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
         };
         /** UploadPreview */
         UploadPreview: {
@@ -4168,6 +4355,239 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtractionPage"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    structure_page_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure_get: {
+        parameters: {
+            query?: {
+                after?: number;
+                limit?: number;
+                page?: number | null;
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    generate_structure_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure_post: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    review_location_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure__ordinal__review_post: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+                generation: string;
+                ordinal: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureView"];
                 };
             };
             /** @description Forbidden */

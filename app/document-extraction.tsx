@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DocumentStructurePanel } from "./document-structure";
 import { ApiError, request } from "./api";
 import type { components } from "./api.generated";
 
@@ -211,6 +212,7 @@ export function DocumentExtractionPanel({ route }: { route: string }) {
         </details>
         {page.text && <pre className="document-native-text">{page.text}</pre>}
       </div>}
+      {job.active && <DocumentStructurePanel key={url + job.id} route={url + "/" + job.id + "/structure"} onInspect={n => { setNumber(n); void inspect(n); }}/>}
     </>}
   </section>;
 }

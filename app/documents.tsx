@@ -277,7 +277,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
           <div><dt>SHA-256</dt><dd><details><summary><code>{selected.sha256.slice(0, 12)}…</code></summary><code>{selected.sha256}</code></details></dd></div>
         </dl>
         {selected.status === "registered" && selectedRoute &&
-          <DocumentExtractionPanel key={selectedRoute} route={selectedRoute}/>}
+          <DocumentExtractionPanel key={selectedRoute + "/" + selected.scope.review + "/" + detail.events.length} route={selectedRoute}/>}
         <h5>Publication history</h5>
         <ol className="document-list publication-list">{detail.events.map(item => <li key={item.event_id}>
           <div><strong>{item.action === "publish" ? "Publication" : item.action === "withdraw" ? "Withdrawal" : "Reinstatement"} #{item.event_id}</strong>

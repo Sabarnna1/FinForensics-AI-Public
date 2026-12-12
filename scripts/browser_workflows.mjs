@@ -9,7 +9,8 @@ const briefGeneration = /\/ai-brief(?:\/regenerate)?$/;
 
 function syntheticPdf(width = 72, text = "Synthetic operating cash flow 225.60") {
   let body = "%PDF-1.4\n";
-  const stream = `BT /F1 9 Tf 5 45 Td (${text}) Tj ET\n`;
+  const rows = text.split("\n").map(line => "(" + line.replace(/[()\\]/g, "\\$&") + ") Tj T*");
+  const stream = `BT /F1 9 Tf 10 TL 5 65 Td ${rows.join("\n")} ET\n`;
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} 72] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${stream.length} >>\nstream\n${stream}endstream`];
@@ -477,25 +478,39 @@ export async function browserWorkflows(browser, { api, ui }) {
     await docButton("Discard stage").click();
     await docButton("Register new version").click();
     const plainText = "Synthetic operating cash flow 225.60 <b data-pdf-probe>untrusted content</b>";
-    await stageOriginal(syntheticPdf(90, plainText));
+    await stageOriginal(syntheticPdf(90, "Balance sheet\nParticulars\n" + plainText));
     await confirmPdf("amended-receipt", "2024-09-01");
     await visible(documents.getByText("Registered Synthetic FY2024 filing, version 2."));
     await docButton("Extract native text").click();
     await visible(documents.getByText(/Completed · review required · 1 of 1 pages recorded/));
     await docButton("Inspect page").click();
-    await visible(documents.getByText(plainText, { exact: true }));
+    await visible(documents.locator("pre").filter({hasText:plainText}));
     assert.equal(await documents.locator("[data-pdf-probe]").count(), 0);
     await documents.getByRole("checkbox", { name: "I reviewed coverage and page limitations" }).check();
     await docButton("Activate generation").click();
     await visible(documents.getByRole("status").filter({ hasText: /Active generation/ }));
+    await docButton("Generate document structure").click();
+    await docButton(/balance sheet · table/).click();
+    await visible(documents.getByText(/Column order, period, scope or units require original-page review/));
+    assert.equal(await docButton("Save location review").count(), 0);
+    await docButton(/balance sheet · section/).click();
+    await docField("Review note").fill("Matched the synthetic statement heading against its original.");
+    await documents.getByRole("checkbox", { name: /I compared this location/ }).check();
+    await docButton("Save location review").click();
+    await visible(documents.getByText(/Reviewed .*Matched the synthetic statement heading/));
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await page.setViewportSize({width:1440,height:900});
     await page.reload();
     await button("My cases").click();
     await inspect("Synthetic Browser Ledger").click();
     await button("Documents").click();
     await documents.getByRole("button", { name: "Inspect Synthetic FY2024 filing" }).click();
     await visible(documents.getByRole("status").filter({ hasText: /Active generation/ }));
+    await docButton(/balance sheet · section/).click();
+    await visible(documents.getByText(/Reviewed .*Matched the synthetic statement heading/));
     await docButton("Inspect page").click();
-    await visible(documents.getByText(plainText, { exact: true }));
+    await visible(documents.locator("pre").filter({hasText:plainText}));
     await docField("As-of date").fill("2024-08-01");
     await docButton("Check operative filing").click();
     await visible(documents.getByText(/2024-08-01 · Operative filing · Version 1/));
@@ -508,7 +523,7 @@ export async function browserWorkflows(browser, { api, ui }) {
     await docButton("Delete version").click();
     await visible(documents.getByText("Access revoked and the stored original removed."));
     assert.equal(await documents.getByRole("link", { name: "Download original" }).count(), 0);
-    assert.equal(await documents.getByText(plainText, { exact: true }).count(), 0);
+    assert.equal(await documents.locator("pre").filter({hasText:plainText}).count(), 0);
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));

@@ -409,3 +409,72 @@ The registry stores reviewed issuer links, immutable PDF versions, original cont
 **Owner-observed acceptance.** The owner used a genuine Adani Enterprises FY2025 annual report (17.3 MiB, 609 pages) and confirmed financial statement persistence, registration, inspection, original-file download and duplicate recognition. The owner exercised deletion and observed approximately one second for PDF registration. That time describes the manual run. The controlled structural benchmark remains separately documented. [Acceptance and benchmark evidence](phase-2.1A-document-registry.md#verification-and-phase-21b-handoff)
 
 The owner observed **GPT-6.2-Sol with max reasoning** during the original Phase 2.1A session. The owner reported a Codex usage-limit interruption after implementation, performance measurement and targeted checks, while final validation was underway. The work resumed on 8 December 2026 local time. Exact model and reasoning settings for the resumed turn were unavailable in its execution receipts. Benchmark and migration receipts, original documents, financial records and private session material stay local.
+
+
+### Phase 2.1C structure evidence checkpoint
+
+- **Understand and plan.** Reviewed the G-DOC and G-CLAIMS requirements. Kept the existing extraction and custody boundary. Chose a page-text grammar and explicit abstention for ambiguous visual tables.
+- **Build and review.** Added generation-scoped source locations, typed inspection and review, and an explicit v5 migration. Visual verification caught a wrapped reference on JD RHP physical page 154 that looked like a section heading. The regression fixture and corrected comparison both exclude it. Source reviews now retain the operator rationale, exact scope binding and original-page locator.
+- **Test and automate.** Reused the disposable backup and parity procedure and the automated OpenAPI, browser and Python checks. Poppler renders and pre-parser annotations for the five genuine pages stay in ignored local receipts. See the phase guide for exact results and denominators.
+- **Document and checkpoint.** The phase guide includes the v5 rehearsal, local acceptance walkthrough and residual release gates. The saved database stays at the same verified v4 checkpoint until separately authorized.
+- **Session evidence.** The owner recorded the transition from Astra High to Sol High after a usage limit. The resumed runtime reported `gpt-6.2-sol`. The owner supplied the reasoning-effort labels.
+
+[Phase 2.1C design and validation](phase-2.1C-document-structure.md)
+
+### Phase 2.1C.1 focused association check
+
+- **Understand and review.** Reopened the four original visual table anchors, added Ricoh p. 86 and JD p. 156 and retained the JD auditor narrative control. A bounded probe of pinned pypdf layout mode helped inspect column positions. The examined pages still lacked attributable reporting perimeter for numeric admission.
+- **Build and test.** Added explicit adjacent financial-statement basis, inline unit recognition, dated note-column grids and source-to-row reassociation before readback or review. The focused suite passed 86 tests. Genuine primary association coverage remains 0 of 4. Two copied disposable v5 registries retained their prior financial rows, extraction manifests and original-byte identities.
+- **Document.** Recorded the four distinct abstention reasons, measured parser overhead and the positive genuine acceptance gap. Full-suite, clean-source, frontend and browser results in the previous checkpoint are historical. Phase 2.1C.2 final validation and owner review remain open.
+- **Session.** The runtime reports `gpt-6.2-sol`. The owner identifies this session's reasoning configuration as Sol High.
+
+[Phase 2.1C.1 results and remaining acceptance](phase-2.1C-document-structure.md#phase-21c1-genuine-table-association-follow-up)
+
+### Phase 2.1C.2A genuine fixture verification
+
+- **Understand and review.** Screened 12 physical pages across the permissioned Ricoh annual report, JD RHP and JD final prospectus. Before invoking the current parser, recorded 11 visually checked controls. The examined statements lacked an explicit standalone or consolidated perimeter, so the eligible positive sample was empty.
+- **Test.** On three disposable v5 databases, all eight inspected table review attempts were withheld and reopening preserved the same source binding. The RHP narrative and wrapped-footnote controls passed. The exact prospectus original completed native extraction with zero failed pages.
+- **Document and checkpoint.** Kept the implementation unchanged and recorded the source criteria, observed timings and outstanding genuine-positive gate. Full regression and checkpoint validation belong to 2.1C.2B. The saved database remains on v4. The runtime reported `gpt-6.2-sol`, with High supplied by the owner.
+
+[Phase 2.1C.2A fixture search and validation](phase-2.1C-document-structure.md#phase-21c2a-bounded-search-for-a-genuine-positive-fixture)
+
+### Phase 2.1C.2B official Infosys fixture acquisition
+
+The official Infosys PDF and its landing page returned HTTP 403 during the approved local acquisition attempts. The exchange notices establish dated submission and revision context while the exact local PDF identity remains open. The evidence stays at acquisition-blocked status. No visual gold, parser result, admitted cell or latency measurement was recorded for Infosys. The earlier test results remain historical. All 335 protected fingerprints matched and the saved database remains on v4. [Infosys acquisition checkpoint](phase-2.1C-document-structure.md#phase-21c2b-infosys-acquisition-checkpoint)
+
+### Phase 2.1C.2B resumed with owner-supplied Infosys bytes
+
+- **Understand and review.** Confirmed the original’s official issuer URL via Windows download metadata. Inspected printed folios 238 and 240 on physical pp. 207 and 209. Froze 12 visually checked gold cells before running the current parser.
+- **Test.** Extracted and reviewed the 383-page original in a disposable v5 database. Both tables were detected and all 12 gold cells were withheld. A comparison of pinned pypdf modes verified the rupee-font decoding and layout limitations. Reopening preserved provenance, both ambiguous reviews were rejected and source-text tampering blocked readback and review. Eighteen focused synthetic and lifecycle checks passed.
+- **Document and checkpoint.** Recorded the acquisition hash, observed timings and outstanding technical gate. All prior protected files and the new original matched. The implementation remains unchanged, and the saved database remains on v4.
+
+[Local-original validation results](phase-2.1C-document-structure.md#resumed-with-the-owner-supplied-original)
+
+### Phase 2.1C final bounded layout experiment
+
+- **Plan, build and review.** Compared installed PDFium and pdfplumber character geometry against the frozen Infosys visual gold. Both reconstructed the row, column, period, raw amount and sign for all 12 cells. The embedded font maps the rupee glyph to a backtick in both adapters. Currency evidence remained incomplete, so all 12 cells were withheld and no adapter, dependency or schema change was made.
+- **Test.** Reopened disposable v5 copies with original bytes, confirmed two withheld review attempts, rejected native-text tampering on inspection and review, and repeated the JD narrative, wrapped-footnote and table-withholding controls. The focused suite passed 86 tests with one existing warning. Dependency validation passed. All 366 protected fingerprints matched, including the saved v4 database. The guide records selected-page duration, geometry sizes and measured worker memory. Positive numeric readback was unavailable.
+- **Document and checkpoint.** The reduced-scope option preserves section-aware narrative and explicit table abstention, subject to owner approval and final validation. Genuine numeric admission remains open. Runtime model `gpt-6.2-sol` was reported. High reasoning was owner-reported and was not independently verified.
+
+[Adapter comparison, safeguards and release gates](phase-2.1C-document-structure.md#phase-21c-final-bounded-layout-experiment)
+
+### Phase 2.1C owner-approved competition scope
+
+- **Scope.** The owner approved section-aware narrative, physical-page provenance, table identification, raw previews and explicit numeric withholding for the competition. Genuine numeric admission remains unverified and is deferred to the post-competition academic backlog.
+- **Evidence handoff.** The API and Documents panel expose withheld previews as raw source spans. Only supported cells have a typed amount candidate. Ambiguous items cannot be reviewed into evidence, and numeric candidates still require source reconciliation and explicit current-binding review. Future retrieval must carry provenance and withholding status and must exclude withheld observations from structured numeric claims. The competition scope defers genuine PDF table values even if a future experiment proposes an association.
+- **Final validation.** Seven focused checks and 352 full Python tests passed. The final isolated clean-source run passed 343 tests with nine expected skips after the first copy captured a stale generated schema. Contract drift, dependency, TypeScript, production build and desktop and 390 px Chrome checks passed. The Infosys reread withheld all 12 gold cells, and a modified native source was rejected on both read and review. All 366 protected fingerprints matched.
+- **Checkpoint.** The saved database remains on v4. Disposable v5 verification preserved all 17 existing tables and the four saved deterministic reporting series. Manual owner acceptance and separately authorized migration and Git checkpoint remain open.
+
+[Approved scope, retrieval boundary and owner runbook](phase-2.1C-document-structure.md#competition-scope-decision-and-final-validation)
+
+### Phase 2.1C automated Chrome acceptance
+
+- **Workflow evidence.** Chrome on the production build exercised saved financial data, TCS workbook import, financial exports, mock report history and the complete Infosys original registration, extraction, activation and inspection flow. The 383-page genuine run kept both target tables and all 12 previously selected numeric cells withheld. A separate synthetic filing exercised signed-cell review, browser and server restart persistence and invalidation through scope, extraction and revocation changes.
+- **Review and measurement.** A misleading preview label was corrected to describe raw, unverified text. The guide reports browser and API timings separately, along with the bounded financial overlap run and Windows process measurements. The underlying worker took 59.44 s, the browser observed completion at 60.28 s and the generated sections became usable in 626 ms. The focused tamper and revocation tests and API drift check passed.
+- **Ship readiness.** This was automated acceptance on disposable databases. Six financial and report tables and all four analysis fingerprints matched. All 366 protected fingerprints matched. The saved database remains on v4, and migration and a Git checkpoint require separate authorization. Genuine numeric reconstruction and hosted acceptance remain outside the validated competition scope.
+
+[Automated workflow and performance receipts](phase-2.1C-document-structure.md#automated-chrome-acceptance-and-performance)
+
+### Phase 2.1C owner-authorized saved v5 migration
+
+The owner accepted the automated Chrome workflow for the competition scope and authorized the saved-database migration and private Git checkpoint. The WAL-aware preflight backup restored independently to v4. The saved v5 migration and its additional backup preserved all 17 existing data tables and the four reporting-series results. Database integrity, foreign keys, repeat migration and offline FastAPI and read-only production Chrome smoke checks passed. The saved report, registry and extraction data remains empty. Genuine numeric admission stays deferred and representative hosted acceptance remains open. The exact model variant and reasoning effort were unavailable for this checkpoint. [Backup, recovery and saved database verification](phase-2.1C-document-structure.md#authorized-saved-v5-checkpoint)
