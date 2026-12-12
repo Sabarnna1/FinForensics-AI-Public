@@ -48,6 +48,7 @@ from .document_storage import DocumentError, DocumentLimits
 from .document_store import DocumentStore
 from .document_extraction import DocumentExtraction
 from .embedding_runtime import EmbeddingRuntime
+from .knowledge import Knowledge
 from .staging import StagingError, StagingLimits, WorkbookStaging
 from .workbooks import direct_case, mapped_case, preview_direct, scan_workbooks
 from .exports import CSV_MEDIA, XLSX_MEDIA, export_case, export_revisions
@@ -158,7 +159,8 @@ def staged_request_body():
 
 
 def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, allowed_hosts=None,
-               llm_settings=None, brief_provider=None, document_limits=None, embedding_runtime=None):
+               llm_settings=None, brief_provider=None, document_limits=None, embedding_runtime=None,
+               knowledge_factory=Knowledge.from_env):
     repository = Repository(database_path or os.getenv("FINFORENSICS_DB", "data/finforensics.sqlite3"))
     cache = AnalysisCache(cache_enabled)
     staging = WorkbookStaging(staging_limits or StagingLimits.from_env())
@@ -678,7 +680,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
         raise HTTPException(404, "Unknown template")
 
     # Match existing financial routes before FastAPI initializes the included document router.
-    application.include_router(document_router(documents, extractions, embedding_runtime))
+    application.include_router(document_router(documents, extractions, embedding_runtime, knowledge_factory(documents)))
     return application
 
 

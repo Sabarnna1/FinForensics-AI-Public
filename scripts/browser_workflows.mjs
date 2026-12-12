@@ -538,6 +538,12 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await docButton("Activate generation").click();
     await docButton("Generate document structure").click();
     const lexical = documents.getByRole("region", { name: "Lexical document search" });
+    const authority = documents.getByLabel("Authoritative knowledge", { exact: true });
+    await authority.locator("summary").click();
+    await visible(authority.getByText(/No independently admitted authority/));
+    const official = authority.getByRole("link", { name: /SA 701/ });
+    assert.match(await official.getAttribute("href"), /^https:\/\/resource\.cdn\.icai\.org\//);
+    await authority.locator("summary").click();
     const searchButton = name => lexical.getByRole("button", { name, exact: true });
     await visible(lexical.getByText("Prepare search passages for this reviewed filing.", { exact: true }));
     await searchButton("Prepare search passages").click();

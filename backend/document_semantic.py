@@ -1,6 +1,5 @@
 """Exact dense ranking over the same source-verified D3 corpus as lexical."""
 
-from datetime import datetime, timezone
 from hashlib import sha256
 from threading import BoundedSemaphore
 from time import monotonic
@@ -12,10 +11,9 @@ from .document_chunks import digest, encode
 from .document_lexical import READINESS
 from .document_storage import DocumentError
 from .document_store import conflict
-from .document_timeline import resolve_operative
 from .embedding_runtime import worker_error
 from .embedding_worker import CONFIG, DIMENSION, MODEL, REVISION
-from .store_schema import VERSION
+from .store_schema import EMBEDDING_VERSION
 
 
 METHOD = "bge-small-en-v1.5-exact-cosine-1"
@@ -71,7 +69,7 @@ class DocumentSemantic:
             raise DocumentError(503, "semantic_disabled", "Local semantic search is disabled. Lexical search remains available.")
         if availability != "available":
             raise worker_error("unavailable")
-        if self.store.repository.schema_version < VERSION:
+        if self.store.repository.schema_version < EMBEDDING_VERSION:
             raise conflict("semantic_migration_required", "Semantic search requires the explicit SQLite v7 migration. Lexical search remains available.")
 
     @staticmethod
@@ -81,24 +79,11 @@ class DocumentSemantic:
 
     def _source(self, case, series, selection, deadline):
         state, items = self.lexical._snapshot(case, series, selection.model_copy(update={"section": None}), deadline)
-        if selection.as_of is None:
-            with self.store.connect() as con:
-                self._inspection_guard(con, case, series, state["source"]["version"])
         if len(items) > MAX_CHUNKS:
             raise DocumentError(413, "semantic_capacity", "This filing exceeds the embedding limit of 1,200 passages. Use lexical search.")
         source = {k: v for k, v in state["source"].items() if k not in {"temporal_mode", "as_of"}}
         source_id = digest(encode([source, [[item["chunk_id"], item["content_sha256"]] for item in items]]))
         return state, items, source_id
-
-    def _inspection_guard(self, con, case, series, version):
-        scope, _, _ = self.store.scope_for(con, case, series)
-        events = self.store.events(con, scope, version)
-        if not any(event["action"] == "withdraw" for event in events):
-            return
-        filing = self.store.version(con, (*scope, version))
-        state, _ = resolve_operative([filing], events, datetime.now(timezone.utc).date())
-        if state != "operative":
-            raise conflict("filing_not_operative", "The filing is withdrawn or its reviewed reinstatement is unavailable.")
 
     @staticmethod
     def _base():
@@ -160,7 +145,8 @@ class DocumentSemantic:
         generation = source["generation_id"]
         with self.store.connect(write=True) as con:
             if key[-1] is None:
-                self._inspection_guard(con, *key[:3])
+                scope, _, _ = self.store.scope_for(con, key[0], key[1])
+                self.lexical.inspection_version(con, scope, key[2])
             _, _, binding, layout, _, _ = self.chunks._context(con, key)
             current_set = self.chunks._existing(con, generation, binding, layout, config)
             current_rows = con.execute("SELECT ordinal,chunk_id,content_sha256,text FROM document_chunks "

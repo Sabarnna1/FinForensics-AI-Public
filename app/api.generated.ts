@@ -87,6 +87,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents/knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Knowledge Sources */
+        get: operations["knowledge_sources_api_cases__case_id__documents_knowledge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/knowledge/citation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Knowledge Citation */
+        post: operations["knowledge_citation_api_cases__case_id__documents_knowledge_citation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Knowledge Search */
+        post: operations["knowledge_search_api_cases__case_id__documents_knowledge_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/documents/register": {
         parameters: {
             query?: never;
@@ -983,6 +1034,18 @@ export interface components {
             code?: string | null;
             /** Detail */
             detail: string | components["schemas"]["ValidationProblem"][];
+        };
+        /** ApplicabilityDecision */
+        ApplicabilityDecision: {
+            /** Instrument */
+            instrument: string;
+            /** Reason */
+            reason: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "applicable" | "not_applicable" | "applicability_unknown" | "ambiguous_applicability" | "source_unavailable" | "historical_edition_unavailable" | "rights_restricted" | "stale_or_revoked";
         };
         /** BeneishResult */
         BeneishResult: {
@@ -2137,6 +2200,171 @@ export interface components {
             /** Legal Name */
             legal_name: string;
         };
+        /** KnowledgeCitationRequest */
+        KnowledgeCitationRequest: {
+            /** Context Id */
+            context_id: string;
+            /** Corpus Id */
+            corpus_id: string;
+            /** Passage Id */
+            passage_id: string;
+        };
+        /** KnowledgeContext */
+        KnowledgeContext: {
+            /**
+             * Cutoff
+             * Format: date
+             */
+            cutoff: string;
+            /** Framework */
+            framework: string;
+            /** Id */
+            id: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Reporting Basis
+             * @enum {string}
+             */
+            reporting_basis: "Standalone" | "Consolidated";
+        };
+        /** KnowledgeOverview */
+        KnowledgeOverview: {
+            /** Contexts */
+            contexts: components["schemas"]["KnowledgeContext"][];
+            /**
+             * Domain
+             * @default D2
+             * @constant
+             */
+            domain?: "D2";
+            /** Sources */
+            sources: components["schemas"]["KnowledgeSource"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "reviewed_release" | "no_eligible_authority" | "stale_or_revoked";
+        };
+        /** KnowledgePassage */
+        KnowledgePassage: {
+            /** Authority */
+            authority: string;
+            citation: components["schemas"]["Quotation"];
+            /**
+             * Claim Scope
+             * @default authoritative_context_only
+             * @constant
+             */
+            claim_scope?: "authoritative_context_only";
+            /**
+             * Domain
+             * @default D2
+             * @constant
+             */
+            domain?: "D2";
+            /** Edition */
+            edition: string;
+            /** Edition Id */
+            edition_id: string;
+            /** Effective Before */
+            effective_before: string | null;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /**
+             * Evidence Status
+             * @default source_and_applicability_verified_relevance_unassessed
+             * @constant
+             */
+            evidence_status?: "source_and_applicability_verified_relevance_unassessed";
+            /** Instrument */
+            instrument: string;
+            /** Official Url */
+            official_url: string;
+            /** Passage Id */
+            passage_id: string;
+            /** Rank */
+            rank?: number | null;
+            /** Related Passages */
+            related_passages: components["schemas"]["Quotation"][];
+            /** Score */
+            score?: number | null;
+            /** Source Sha256 */
+            source_sha256: string;
+        };
+        /** KnowledgeQuery */
+        KnowledgeQuery: {
+            /** Context Id */
+            context_id?: string | null;
+            /** Query */
+            query: string;
+            /**
+             * Top K
+             * @default 5
+             */
+            top_k?: number;
+        };
+        /** KnowledgeResult */
+        KnowledgeResult: {
+            /** Corpus Id */
+            corpus_id?: string | null;
+            /** Decisions */
+            decisions?: components["schemas"]["ApplicabilityDecision"][];
+            /**
+             * Domain
+             * @default D2
+             * @constant
+             */
+            domain?: "D2";
+            /**
+             * Method
+             * @default d2-fts5-bm25-v1
+             * @constant
+             */
+            method?: "d2-fts5-bm25-v1";
+            /** Passages */
+            passages?: components["schemas"]["KnowledgePassage"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "matches" | "no_match" | "no_eligible_authority" | "applicability_unknown" | "stale_or_revoked";
+        };
+        /** KnowledgeSource */
+        KnowledgeSource: {
+            /** Authority */
+            authority: string;
+            /** Available On */
+            available_on?: string | null;
+            /** Edition */
+            edition?: string | null;
+            /** Effective Before */
+            effective_before?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Instrument */
+            instrument: string;
+            /** Official Url */
+            official_url: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending_review" | "admitted" | "withdrawn" | "revoked" | "rights_restricted";
+            /** Title */
+            title: string;
+        };
         /** LexicalCitation */
         LexicalCitation: {
             /** Corpus Id */
@@ -2617,6 +2845,25 @@ export interface components {
             reviewed?: boolean;
             /** Source */
             source?: string | null;
+        };
+        /** Quotation */
+        Quotation: {
+            /** Clause */
+            clause: string;
+            /** End */
+            end: number;
+            /** Excerpt */
+            excerpt: string;
+            /** Excerpt Sha256 */
+            excerpt_sha256: string;
+            /** Page */
+            page: number;
+            /** Page Sha256 */
+            page_sha256: string;
+            /** Related */
+            related?: string[];
+            /** Start */
+            start: number;
         };
         /** Ratio */
         Ratio: {
@@ -3721,6 +3968,251 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    knowledge_sources_api_cases__case_id__documents_knowledge_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeOverview"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    knowledge_citation_api_cases__case_id__documents_knowledge_citation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeCitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePassage"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    knowledge_search_api_cases__case_id__documents_knowledge_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeResult"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

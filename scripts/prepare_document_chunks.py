@@ -22,7 +22,8 @@ def main():
     parser.add_argument("--version", required=True, type=int)
     parser.add_argument("--generation", required=True)
     parser.add_argument("--as-of", type=date.fromisoformat)
-    parser.add_argument("--max-chars", type=int, default=SplitterConfig().max_chars)
+    parser.add_argument("--max-chars", type=int, choices=[SplitterConfig().max_chars], default=SplitterConfig().max_chars,
+                        help="Production retrieval uses only the approved default splitter configuration.")
     args = parser.parse_args()
     if not args.database.is_file():
         parser.error("Select an existing database.")

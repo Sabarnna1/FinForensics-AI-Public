@@ -27,6 +27,7 @@ from .document_storage import BLOCK_SIZE, DocumentError, storage_error, too_larg
 from .extraction_contracts import ExtractionGeneration, ExtractionPage, ExtractionPageList
 from .lexical_contracts import LexicalCitation, LexicalCitationRequest, LexicalQuery, LexicalReadiness, LexicalResult, LexicalSelection
 from .semantic_contracts import SemanticReadiness, SemanticResult
+from .knowledge_contracts import KnowledgeCitationRequest, KnowledgeOverview, KnowledgePassage, KnowledgeQuery, KnowledgeResult
 
 METADATA_BYTES = 16 * 1024
 UPLOAD_OVERHEAD = 16 * 1024
@@ -134,7 +135,7 @@ async def stage_document(store, case_id, request):
         store.storage.slots.release()
 
 
-def document_router(store, extractions, embedding_runtime):
+def document_router(store, extractions, embedding_runtime, knowledge):
     router = APIRouter(prefix="/api/cases/{case_id}/documents", tags=["documents"], responses={
         code: {"model": ApiError} for code in (403, 404, 409, 422, 503)
     })
@@ -291,6 +292,18 @@ def document_router(store, extractions, embedding_runtime):
     @router.post(semantic_path + "/citation", response_model=LexicalCitation, **semantic_options)
     def semantic_citation(case_id: str, series_id: ObjectId, selection: LexicalCitationRequest):
         return semantic.citation(case_id, series_id, selection)
+
+    @router.get("/knowledge", response_model=KnowledgeOverview)
+    def knowledge_sources(case_id: str):
+        return knowledge.overview(case_id)
+
+    @router.post("/knowledge/search", response_model=KnowledgeResult, **lexical_options)
+    def knowledge_search(case_id: str, selection: KnowledgeQuery):
+        return knowledge.retrieve(case_id, selection)
+
+    @router.post("/knowledge/citation", response_model=KnowledgePassage, **lexical_options)
+    def knowledge_citation(case_id: str, selection: KnowledgeCitationRequest):
+        return knowledge.retrieve(case_id, selection, citation=True)
 
     @router.get("/{series_id}/versions/{version}/original", response_class=StreamingResponse, responses={200: {
         "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},

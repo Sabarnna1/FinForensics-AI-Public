@@ -29,6 +29,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Documentary structure | The owner accepted automated Chrome coverage of source-located sections, table identification, raw previews and explicit withholding. Genuine numeric admission is deferred. |
 | Lexical document search | The saved database is on verified SQLite v7. Search one scoped filing series for eligible narrative passages in filing-inspection or verified as-of mode, then inspect exact page citations or download the registered original. |
 | Optional semantic document search | On a local v7 database, a pinned CPU model ranks the same reviewed narrative by similarity. Lexical search remains the default on the saved v7 database. [Offline setup and acceptance](docs/phase-2.2B-semantic-retrieval.md) |
+| Authoritative knowledge | Phase 2.2C is complete for knowledge infrastructure. The D2 panel lists official source links and can search independently signed releases. Zero genuine editions are admitted. Scoped lexical issuer search remains the competition fallback while independent rights and applicability reviews are pending. [D2 admission and fallback](docs/phase-2.2C-authoritative-knowledge.md) |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
@@ -169,7 +170,10 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Migrate the saved database to schema v5 and verify independent restore and financial parity
 - [x] Add scoped lexical narrative search with exact citations and migrate the saved database to schema v6
 - [ ] Validate genuine financial table reconstruction and numeric admission after the competition
-- [ ] Document embeddings, hybrid retrieval and evidence citations
+- [x] Optional local document embeddings and exact source citations
+- [x] Signed authoritative knowledge infrastructure and applicability-gated retrieval
+- [ ] Independently approve and admit genuine D2 editions
+- [ ] Evaluate optional hybrid retrieval
 - [ ] Research-backed hybrid forensic investigations
 - [ ] Point-in-time historical evaluation and comparative benchmarks
 - [ ] Secure public beta with authentication, isolation and resource limits

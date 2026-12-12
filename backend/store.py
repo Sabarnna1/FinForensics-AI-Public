@@ -8,7 +8,7 @@ from .models import MERGED_VINTAGE_WARNING, CompanyCase, DigitSample, Statement,
 from .store_schema import (
     DOCUMENT_SCHEMA, DOCUMENT_TABLES, DOCUMENT_VERSION, EXTRACTION_SCHEMA, EXTRACTION_TABLES,
     EXTRACTION_VERSION, REPORT_SCHEMA, REPORT_TABLES, REPORT_VERSION, SCHEMA, TABLES, VERSION,
-    CHUNK_SCHEMA, CHUNK_TABLES, CHUNK_VERSION, EMBEDDING_SCHEMA, EMBEDDING_TABLES,
+    CHUNK_SCHEMA, CHUNK_TABLES, CHUNK_VERSION, EMBEDDING_SCHEMA, EMBEDDING_TABLES, EMBEDDING_VERSION,
     STRUCTURE_SCHEMA, STRUCTURE_TABLES, STRUCTURE_VERSION,
     DatabaseError, backup_database, open_connection, sqlite,
 )
@@ -232,7 +232,7 @@ class Repository:
 
     @staticmethod
     def _verify_schema(con, version):
-        if version not in (1, REPORT_VERSION, DOCUMENT_VERSION, EXTRACTION_VERSION, STRUCTURE_VERSION, CHUNK_VERSION, VERSION):
+        if version not in (1, REPORT_VERSION, DOCUMENT_VERSION, EXTRACTION_VERSION, STRUCTURE_VERSION, CHUNK_VERSION, EMBEDDING_VERSION):
             raise DatabaseError(f"Unsupported SQLite schema version {version}. Expected schema 1 through {VERSION}.")
         tables = {row[0] for row in con.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         required = TABLES | REPORT_TABLES if version >= REPORT_VERSION else TABLES
@@ -244,7 +244,7 @@ class Repository:
             required |= STRUCTURE_TABLES
         if version >= CHUNK_VERSION:
             required |= CHUNK_TABLES
-        if version >= VERSION:
+        if version >= EMBEDDING_VERSION:
             required |= EMBEDDING_TABLES
         optional = REPORT_TABLES | DOCUMENT_TABLES | EXTRACTION_TABLES | STRUCTURE_TABLES | CHUNK_TABLES | EMBEDDING_TABLES
         if (not required <= tables or optional & (tables - required)
@@ -313,11 +313,11 @@ class Repository:
         for statement in EMBEDDING_SCHEMA:
             con.execute(statement)
         con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
-                    (VERSION, "Add local scoped narrative vectors", backup.name if backup else None))
-        con.execute(f"PRAGMA user_version = {VERSION}")
+                    (EMBEDDING_VERSION, "Add local scoped narrative vectors", backup.name if backup else None))
+        con.execute(f"PRAGMA user_version = {EMBEDDING_VERSION}")
 
     def migrate_embeddings(self):
-        return self._upgrade(CHUNK_VERSION, VERSION, self._add_embedding_schema, "Embedding")
+        return self._upgrade(CHUNK_VERSION, EMBEDDING_VERSION, self._add_embedding_schema, "Embedding")
 
     def _upgrade(self, expected, target, apply, label):
         if not self.path.is_file():

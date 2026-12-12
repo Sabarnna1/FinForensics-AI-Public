@@ -1,6 +1,7 @@
 """Rank only a revalidated D3 filing snapshot in a private, ephemeral FTS5 database."""
 
 from contextlib import closing
+from datetime import datetime, timezone
 from threading import BoundedSemaphore
 from time import monotonic
 import unicodedata
@@ -73,6 +74,16 @@ class DocumentLexical:
         self.chunks = chunks
         self.store = chunks.store
 
+    def inspection_version(self, con, scope, version):
+        row = self.store.version(con, (*scope, version))
+        if row["deleted_at"]:
+            raise missing()
+        events = self.store.events(con, scope, version)
+        if any(event["action"] == "withdraw" for event in events):
+            state, _ = resolve_operative([row], events, datetime.now(timezone.utc).date())
+            if state != "operative":
+                raise conflict("filing_not_operative", "This filing is withdrawn or its reinstatement is unverified. Use archival source inspection.")
+
     def _resolve(self, case, series, selection):
         with self.store.connect() as con:
             if self.store.repository.schema_version < CHUNK_VERSION:
@@ -88,9 +99,7 @@ class DocumentLexical:
                 version = row["version"]
             else:
                 version = selection.version
-                row = self.store.version(con, (*scope, version))
-                if row["deleted_at"]:
-                    raise missing()
+                self.inspection_version(con, scope, version)
             generation = con.execute("SELECT id FROM document_extractions" + VERSION_WHERE + " AND active=1",
                                      (*scope, version)).fetchone()
             if not generation:

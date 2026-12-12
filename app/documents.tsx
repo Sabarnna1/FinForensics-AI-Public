@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { API, ApiError, json, request, upload, type Summary } from "./api";
 import type { components } from "./api.generated";
 import { DocumentExtractionPanel } from "./document-extraction";
+import { KnowledgePanel } from "./knowledge";
 
 type Schema = components["schemas"];
 type FilingDetail = Schema["FilingDetail"];
@@ -177,6 +178,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
 
   return <section className="panel document-panel" aria-label="Issuer documents" aria-busy={!!busy}>
     <div className="panel-head"><div><h3>Issuer documents</h3><p>{page?.issuer?.legal_name || "Original PDFs for this saved investigation"}</p></div></div>
+    <KnowledgePanel key={caseId} base={base}/>
     <div className="document-body">
       {error && <p className="error-banner" role="alert">{error}</p>}
       {migration && <p>Use a new local database for a trial. An existing database needs the explicit v3 migration.</p>}

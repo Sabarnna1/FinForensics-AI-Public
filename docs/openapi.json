@@ -268,6 +268,40 @@
         "title": "ApiError",
         "type": "object"
       },
+      "ApplicabilityDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "instrument": {
+            "title": "Instrument",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "applicable",
+              "not_applicable",
+              "applicability_unknown",
+              "ambiguous_applicability",
+              "source_unavailable",
+              "historical_edition_unavailable",
+              "rights_restricted",
+              "stale_or_revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument",
+          "state",
+          "reason"
+        ],
+        "title": "ApplicabilityDecision",
+        "type": "object"
+      },
       "BeneishResult": {
         "additionalProperties": false,
         "properties": {
@@ -4220,6 +4254,421 @@
         "title": "IssuerLink",
         "type": "object"
       },
+      "KnowledgeCitationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "context_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$",
+            "title": "Context Id",
+            "type": "string"
+          },
+          "corpus_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Corpus Id",
+            "type": "string"
+          },
+          "passage_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Passage Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context_id",
+          "corpus_id",
+          "passage_id"
+        ],
+        "title": "KnowledgeCitationRequest",
+        "type": "object"
+      },
+      "KnowledgeContext": {
+        "additionalProperties": false,
+        "properties": {
+          "cutoff": {
+            "format": "date",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "framework": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$",
+            "title": "Framework",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "reporting_basis": {
+            "enum": [
+              "Standalone",
+              "Consolidated"
+            ],
+            "title": "Reporting Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "period_start",
+          "period_end",
+          "cutoff",
+          "reporting_basis",
+          "framework"
+        ],
+        "title": "KnowledgeContext",
+        "type": "object"
+      },
+      "KnowledgeOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeContext"
+            },
+            "title": "Contexts",
+            "type": "array"
+          },
+          "domain": {
+            "const": "D2",
+            "default": "D2",
+            "title": "Domain",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "reviewed_release",
+              "no_eligible_authority",
+              "stale_or_revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "sources",
+          "contexts"
+        ],
+        "title": "KnowledgeOverview",
+        "type": "object"
+      },
+      "KnowledgePassage": {
+        "additionalProperties": false,
+        "properties": {
+          "authority": {
+            "title": "Authority",
+            "type": "string"
+          },
+          "citation": {
+            "$ref": "#/components/schemas/Quotation"
+          },
+          "claim_scope": {
+            "const": "authoritative_context_only",
+            "default": "authoritative_context_only",
+            "title": "Claim Scope",
+            "type": "string"
+          },
+          "domain": {
+            "const": "D2",
+            "default": "D2",
+            "title": "Domain",
+            "type": "string"
+          },
+          "edition": {
+            "title": "Edition",
+            "type": "string"
+          },
+          "edition_id": {
+            "title": "Edition Id",
+            "type": "string"
+          },
+          "effective_before": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Before"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "evidence_status": {
+            "const": "source_and_applicability_verified_relevance_unassessed",
+            "default": "source_and_applicability_verified_relevance_unassessed",
+            "title": "Evidence Status",
+            "type": "string"
+          },
+          "instrument": {
+            "title": "Instrument",
+            "type": "string"
+          },
+          "official_url": {
+            "title": "Official Url",
+            "type": "string"
+          },
+          "passage_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Passage Id",
+            "type": "string"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "related_passages": {
+            "items": {
+              "$ref": "#/components/schemas/Quotation"
+            },
+            "title": "Related Passages",
+            "type": "array"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "source_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "passage_id",
+          "instrument",
+          "edition_id",
+          "edition",
+          "authority",
+          "official_url",
+          "source_sha256",
+          "effective_from",
+          "effective_before",
+          "citation",
+          "related_passages"
+        ],
+        "title": "KnowledgePassage",
+        "type": "object"
+      },
+      "KnowledgeQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "context_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Id"
+          },
+          "query": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "top_k": {
+            "default": 5,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "KnowledgeQuery",
+        "type": "object"
+      },
+      "KnowledgeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "corpus_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corpus Id"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicabilityDecision"
+            },
+            "title": "Decisions",
+            "type": "array"
+          },
+          "domain": {
+            "const": "D2",
+            "default": "D2",
+            "title": "Domain",
+            "type": "string"
+          },
+          "method": {
+            "const": "d2-fts5-bm25-v1",
+            "default": "d2-fts5-bm25-v1",
+            "title": "Method",
+            "type": "string"
+          },
+          "passages": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgePassage"
+            },
+            "title": "Passages",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "matches",
+              "no_match",
+              "no_eligible_authority",
+              "applicability_unknown",
+              "stale_or_revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "KnowledgeResult",
+        "type": "object"
+      },
+      "KnowledgeSource": {
+        "additionalProperties": false,
+        "properties": {
+          "authority": {
+            "title": "Authority",
+            "type": "string"
+          },
+          "available_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available On"
+          },
+          "edition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edition"
+          },
+          "effective_before": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Before"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "instrument": {
+            "title": "Instrument",
+            "type": "string"
+          },
+          "official_url": {
+            "title": "Official Url",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending_review",
+              "admitted",
+              "withdrawn",
+              "revoked",
+              "rights_restricted"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument",
+          "title",
+          "authority",
+          "official_url",
+          "state"
+        ],
+        "title": "KnowledgeSource",
+        "type": "object"
+      },
       "LexicalCitation": {
         "properties": {
           "corpus_id": {
@@ -5887,6 +6336,68 @@
           }
         },
         "title": "PublicationInput",
+        "type": "object"
+      },
+      "Quotation": {
+        "additionalProperties": false,
+        "properties": {
+          "clause": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$",
+            "title": "Clause",
+            "type": "string"
+          },
+          "end": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 64000.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "excerpt_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Excerpt Sha256",
+            "type": "string"
+          },
+          "page": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Page Sha256",
+            "type": "string"
+          },
+          "related": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Related",
+            "type": "array"
+          },
+          "start": {
+            "exclusiveMaximum": 64000.0,
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clause",
+          "page",
+          "page_sha256",
+          "start",
+          "end",
+          "excerpt_sha256",
+          "excerpt"
+        ],
+        "title": "Quotation",
         "type": "object"
       },
       "Ratio": {
@@ -8904,6 +9415,312 @@
           }
         },
         "summary": "Confirm Issuer",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/knowledge": {
+      "get": {
+        "operationId": "knowledge_sources_api_cases__case_id__documents_knowledge_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Knowledge Sources",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/knowledge/citation": {
+      "post": {
+        "operationId": "knowledge_citation_api_cases__case_id__documents_knowledge_citation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeCitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgePassage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Knowledge Citation",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/knowledge/search": {
+      "post": {
+        "operationId": "knowledge_search_api_cases__case_id__documents_knowledge_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Knowledge Search",
         "tags": [
           "documents"
         ]

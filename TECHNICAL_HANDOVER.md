@@ -52,7 +52,8 @@ flowchart LR
 | Offline OpenAPI export and TypeScript generation with CI drift checks | Client runtime schema validation |
 | Static frontend export configuration and a manual GitHub Pages workflow | A provisioned production API, authenticated public release and deployed cloud infrastructure |
 | Opt-in Groq financial interpretation and offline mock, with numeric evidence citations | Ollama transport and hosted documentary interpretation |
-| Local SQLite FTS5 retrieval of scope-verified documentary narrative on v6, with optional local CPU semantic ranking on v7 | Hybrid ranking, regulatory knowledge and representative retrieval evaluation |
+| Local SQLite FTS5 retrieval of scope-verified documentary narrative, with optional local CPU semantic ranking on v7 | Hybrid ranking and representative retrieval evaluation |
+| Phase 2.2C signed local D2 release verification, applicability filtering and separate authority citations | Genuine admission, G-KNOW and G-LEGAL remain open. Independent rights and regulatory review is required. CARO and cash-flow authority acquisition are deferred. |
 
 ### Technology stack and design rationale
 

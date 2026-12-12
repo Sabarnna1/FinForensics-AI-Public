@@ -4,6 +4,8 @@ This document records the financial schema and legacy migration. Fresh databases
 
 ## From case blobs to relational history
 
+Phase 2.2C keeps v7 as the current version and anchors it to the permanent embedding migration identity. D2 releases are signed, content-addressed private bundles alongside the application. Recover a still-authorized D2 release independently of the financial database. Preserve its release pin, signatures, exact originals and reviewed page texts. [D2 release and recovery](phase-2.2C-authoritative-knowledge.md#release-rights-and-recovery)
+
 Phase 1.2 kept one `cases(id TEXT PRIMARY KEY, payload TEXT NOT NULL)` row per case. The JSON payload held company metadata, all statements, and assigned and unassigned Benford samples. The separate `period_revisions(id, case_id, payload, archived_at)` table stored old statement snapshots without a foreign key. A list or small edit loaded a whole case payload.
 
 Phase 1.3A models cases, statements, samples and revisions as separate tables. Think of company data as a dimension, annual statements as facts keyed by reporting scope, and Benford samples as optional inputs to the financial analysis. Statement amounts, provenance and candidate Moneycontrol observations have flexible shapes, so they remain JSON at the statement level. Observation arrays for submitted samples are stored separately from sample metadata. The statement year-end month remains available for comparability checks. The repository produces the same Pydantic objects consumed by the financial engine. Deterministic financial interpretations and scores are recalculated from those inputs.

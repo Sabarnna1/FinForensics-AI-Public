@@ -152,10 +152,15 @@ def test_scope_chronology_scores_and_citation_survive_ineligible_vector_sets(set
             "publication": publication("withdraw-dense", "2024-08-02")}), 200)
         assert request(client, dense, "search", 409, selection={**scope, "as_of": "2024-08-02"}, **SEARCH)["code"] == "filing_not_operative"
         assert request(client, dense, "search", 409, selection={**INSPECTION, "version": 2}, **SEARCH)["code"] == "filing_not_operative"
+        lexical = dense.replace("/semantic", "/lexical")
+        assert request(client, lexical, "search", 409, selection={**INSPECTION, "version": 2}, **SEARCH)["code"] == "filing_not_operative"
+        assert request(client, lexical, "search", selection=scope, **SEARCH)["source"]["version"] == 2
+        assert client.get(v2 + "/original").status_code == 200
         assert signatures(request(client, dense, "search", selection=HISTORICAL, **SEARCH)) == expected
         assert_response(client.post(v2 + "/events", json={"confirmed": True, "action": "reinstate",
             "withdrawal_event": withdrawn["events"][-1]["event_id"], "publication": publication("reinstate-dense", "2024-08-03")}), 200)
         assert request(client, dense, "search", selection={**scope, "as_of": "2024-08-03"}, **SEARCH)["source"]["version"] == 2
+        assert request(client, lexical, "search", selection={**INSPECTION, "version": 2}, **SEARCH)["source"]["version"] == 2
         assert_response(client.delete(v2), 200)
         assert signatures(request(client, dense, "search", selection=HISTORICAL, **SEARCH)) == expected
         assert request(client, dense, "search", 409, selection={**scope, "as_of": "2024-08-03"}, **SEARCH)["code"] == "filing_not_operative"

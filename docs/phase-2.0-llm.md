@@ -506,3 +506,12 @@ The owner accepted the automated Chrome workflow for the competition scope and a
 - **Release boundary.** Local single-series G-DENSE and G-ISOLATION checks passed for optional Windows CPU operation. The owner accepted this scope. The authorized saved v7 migration passed independent v6 restoration, integrity, all 21 existing table fingerprints, four financial series and offline read-only smoke checks. Lexical stays the default and the fallback. The owner requested Sol High. The exact runtime model variant and reasoning effort were not exposed.
 
 [Phase 2.2B model, benchmark and local setup](phase-2.2B-semantic-retrieval.md)
+
+### Phase 2.2C authoritative knowledge
+
+- **Plan and build.** Implemented the frozen ADR-08 admission boundary with a separate content-addressed D2 release, distinct curator and legal signatures, reviewed applicability, in-scope FTS5 and exact citations. Permanent v7 identity, default chunk limits and the common D3 withdrawal decision preserve the accepted retrieval baseline.
+- **Acquire and review.** Acquired all five priority ICAI PDF originals from the frozen official manifest, confirmed digests and inspected cover effective dates. Genuine admission remains at zero pending independent edition, rights and case review. G-KNOW and G-LEGAL remain open. The competition fallback is lexical D3 with legal context withheld. Optional fusion was deferred.
+- **Validate and measure.** Focused Python passed 45, full local Python passed 397, and clean source passed 388 with nine expected private-fixture skips. Contracts, dependency check, TypeScript, build and both Chrome workflows passed. Synthetic D2 search measured 10.48 ms median over 20 calls. Saved v7 fingerprints and all four financial series matched. Genuine Infosys remained source-verified and historically unverified. Exact model and effort settings were unavailable.
+- **Authorized infrastructure checkpoint.** The owner accepted infrastructure only. G-ISOLATION passed locally within its scoped checks. G-KNOW and G-LEGAL remain open. Signed synthetic fixtures demonstrate the controls and zero genuine editions have been admitted. Scoped lexical D3 remains the competition fallback. Optional local semantic retrieval remains available separately. Authority-guided rules, CARO and cash-flow authority acquisition, and fusion are deferred. D4 remains outside production retrieval and prompts. The checkpoint required no database migration.
+
+[Phase 2.2C admission, recovery and results](phase-2.2C-authoritative-knowledge.md)
