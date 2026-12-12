@@ -6,7 +6,7 @@ from threading import BoundedSemaphore
 from .document_storage import DocumentError
 from .document_store import VERSION_SELECT, conflict, missing, timestamp
 from .document_timeline import resolve_operative
-from .store_schema import VERSION
+from .store_schema import STRUCTURE_VERSION
 from .structure_contracts import StructureItem
 from .structure_parser import METHOD, classify
 
@@ -18,7 +18,7 @@ class DocumentStructure:
         self.slot = BoundedSemaphore(1)
 
     def _context(self, con, case, series, filing, generation, cutoff):
-        if self.store.repository.schema_version < VERSION:
+        if self.store.repository.schema_version < STRUCTURE_VERSION:
             raise conflict("structure_migration_required", "Document structure requires the explicit SQLite v5 migration.")
         scope, _, _ = self.store.scope_for(con, case, series)
         key = (*scope, filing)

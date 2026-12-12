@@ -26,7 +26,8 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | AI Financial Analyst | Opt-in Groq interpretation with validated evidence citations and versioned local report history on SQLite v2 |
 | Issuer documents | Reviewed PDF upload, private originals, filing versions and publication history on SQLite v3 |
 | Native PDF extraction | Bounded page extraction, coverage review and generation activation on SQLite v4 or later |
-| Documentary structure | The owner accepted automated Chrome coverage of source-located sections, table identification, raw previews and explicit withholding. The saved database is on verified SQLite v5. Genuine numeric admission is deferred. |
+| Documentary structure | The owner accepted automated Chrome coverage of source-located sections, table identification, raw previews and explicit withholding. Genuine numeric admission is deferred. |
+| Lexical document search | The saved database is on verified SQLite v6. Search one scoped filing series for eligible narrative passages in filing-inspection or verified as-of mode, then inspect exact page citations or download the registered original. |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
@@ -52,7 +53,7 @@ flowchart TD
     R -.-> E
 ```
 
-Python owns financial calculations. The LLM interprets evidence rather than acting as the source of numerical truth. Planned document retrieval will supply relevant company disclosures and verified research context without retraining the underlying language model.
+Python owns financial calculations. The LLM interprets verified financial evidence. Local lexical search surfaces narrative disclosures, with page provenance and explicit coverage limitations. Documentary LLM interpretation and curated guidance remain future work. [Phase 2.2A search and migration guide](docs/phase-2.2A-chunking.md)
 
 ## Research programme
 
@@ -131,7 +132,7 @@ Workbook limits: 5 MB per file, 12 workbooks per batch, 25 MB combined. Original
 
 For the original PDF workflow, select **Documents** on a saved case. Confirm the legal issuer, stage the original and register the reviewed filing. Registry features require v3 or later. Select **Extract native text** on v4, then inspect physical pages and coverage before choosing whether to activate the generation. A page can contain visible content even when native text is unavailable. Existing databases require explicit owner-authorized migration. [Document walkthrough](docs/phase-2.1A-document-registry.md) · [Disposable owner acceptance](docs/phase-2.1B-native-extraction.md#owner-acceptance-on-a-disposable-database) · [V4 migration and restore](docs/phase-2.1B-native-extraction.md#explicit-migration-and-restore)
 
-The saved database completed the v5 upgrade with independent restoration of the pre-v5 backup and parity across all four financial reporting series. Phase 2.1C automation exercised the genuine Infosys filing and the separate synthetic numeric review path in disposable databases. [Saved migration and recovery](docs/phase-2.1C-document-structure.md#authorized-saved-v5-checkpoint) · [Browser acceptance and timings](docs/phase-2.1C-document-structure.md#automated-chrome-acceptance-and-performance)
+The saved database completed the v6 upgrade with independent restoration of the pre-v6 backup and parity across all four financial reporting series. Phase 2.2A automation exercised genuine Infosys narrative search and exact source citations on disposable databases. Only the reviewed eligible passages are searchable, so a no-match result cannot establish whether the original contains a disclosure. [Saved migration and recovery](docs/phase-2.2A-chunking.md#authorized-saved-v6-checkpoint) · [Browser acceptance and timings](docs/phase-2.2A-chunking.md#final-local-regression-and-browser-acceptance)
 
 ## Testing and reproducibility
 
@@ -165,6 +166,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [x] Migrate the saved database to schema v4 and verify restore and financial parity
 - [x] Browse classified sections and table candidates, inspect exact source spans and verify synthetic numeric review in disposable v5 databases
 - [x] Migrate the saved database to schema v5 and verify independent restore and financial parity
+- [x] Add scoped lexical narrative search with exact citations and migrate the saved database to schema v6
 - [ ] Validate genuine financial table reconstruction and numeric admission after the competition
 - [ ] Document embeddings, hybrid retrieval and evidence citations
 - [ ] Research-backed hybrid forensic investigations
@@ -180,6 +182,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [Document registry, version history and v3 migration](docs/phase-2.1A-document-registry.md)
 - [Native PDF extraction, review and explicit v4 migration](docs/phase-2.1B-native-extraction.md)
 - [Source-located structure, table review and disposable v5 walkthrough](docs/phase-2.1C-document-structure.md)
+- [Section-aware chunking, lexical retrieval, citations and saved v6 recovery](docs/phase-2.2A-chunking.md)
 - [Research context](docs/RESEARCH_CONTEXT.md)
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)

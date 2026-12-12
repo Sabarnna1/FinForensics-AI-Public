@@ -1,6 +1,6 @@
 # Phase 1.3A SQLite storage and migration
 
-This document records the financial schema and legacy migration. Fresh databases and the verified saved database use schema v5. Existing database upgrades are explicit for reports in v2, the registry in v3, native extraction in v4 and documentary structure in v5. Pair database backups with the registered original-file tree when one exists. The pre-v5 backup restored independently and all four deterministic reporting series matched. [Registry schema and backup](phase-2.1A-document-registry.md) · [V5 migration and rollback](phase-2.1C-document-structure.md#authorized-saved-v5-checkpoint)
+This document records the financial schema and legacy migration. Fresh databases and the verified saved file use schema v6. Existing upgrades are explicit for reports in v2, the registry in v3, native extraction in v4, structure in v5 and scoped narrative persistence in v6. FTS5 indexes are per-request memory artifacts. Pair backups with the matching original-file tree. [Authorized saved v6 verification](phase-2.2A-chunking.md#authorized-saved-v6-checkpoint) · [Rollback procedure](phase-2.2A-chunking.md#migration-and-owner-acceptance)
 
 ## From case blobs to relational history
 

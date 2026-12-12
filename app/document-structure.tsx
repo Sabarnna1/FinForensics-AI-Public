@@ -7,7 +7,9 @@ import type { components } from "./api.generated";
 type Structure = components["schemas"]["StructureView"];
 type Item = components["schemas"]["StructureItem"];
 
-export function DocumentStructurePanel({ route, onInspect }: { route: string; onInspect: (page: number) => void }) {
+export function DocumentStructurePanel({ route, onInspect, onGenerated }: {
+  route: string; onInspect: (page: number) => void; onGenerated: () => void;
+}) {
   const [view, setView] = useState<Structure>();
   const [selected, setSelected] = useState<Item>();
   const [busy, setBusy] = useState(false);
@@ -37,7 +39,10 @@ export function DocumentStructurePanel({ route, onInspect }: { route: string; on
     setBusy(true); setError(""); select();
     try {
       const url = route + "?" + search + "&after=" + after;
-      if (method === "POST") await request<Structure>(url, {method});
+      if (method === "POST") {
+        await request<Structure>(url, {method});
+        onGenerated();
+      }
       setView(await request<Structure>(url));
     } catch (e) { setView(undefined); setError(e instanceof Error ? e.message : "Structure unavailable."); }
     finally { setBusy(false); }

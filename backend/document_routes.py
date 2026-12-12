@@ -18,10 +18,13 @@ from .document_contracts import (
     CalendarDate, DiscardedUpload, DocumentCleanup, DocumentDeletion, DocumentPage, FilingDetail, FilingHistory, IssuerInput, IssuerLink, ObjectId,
     OperativeFiling, Positive, PublicationChange, RegisterDocument, ScopeCorrection, UploadPreview,
 )
+from .document_chunks import DocumentChunks
+from .document_lexical import DocumentLexical
 from .document_structure import DocumentStructure
 from .structure_contracts import LocationReview, StructureView
 from .document_storage import BLOCK_SIZE, DocumentError, storage_error, too_large
 from .extraction_contracts import ExtractionGeneration, ExtractionPage, ExtractionPageList
+from .lexical_contracts import LexicalCitation, LexicalCitationRequest, LexicalQuery, LexicalReadiness, LexicalResult, LexicalSelection
 
 METADATA_BYTES = 16 * 1024
 UPLOAD_OVERHEAD = 16 * 1024
@@ -244,6 +247,26 @@ def document_router(store, extractions):
     def review_location(case_id: str, series_id: ObjectId, version: Positive, generation: ObjectId,
                         ordinal: Annotated[int, Path(ge=1, le=6000)], review: LocationReview, as_of: CalendarDate | None = None):
         return structure.review((case_id, series_id, version, generation, as_of), ordinal, review)
+
+    lexical = DocumentLexical(DocumentChunks(structure))
+    lexical_path = "/{series_id}/lexical"
+    lexical_options = {"max_body_size": METADATA_BYTES, "responses": {**size_response, 429: {"model": ApiError}}}
+
+    @router.post(lexical_path + "/status", response_model=LexicalReadiness, **lexical_options)
+    def lexical_status(case_id: str, series_id: ObjectId, selection: LexicalSelection):
+        return lexical.status(case_id, series_id, selection)
+
+    @router.post(lexical_path + "/prepare", response_model=LexicalReadiness, **lexical_options)
+    def lexical_prepare(case_id: str, series_id: ObjectId, selection: LexicalSelection):
+        return lexical.prepare(case_id, series_id, selection)
+
+    @router.post(lexical_path + "/search", response_model=LexicalResult, **lexical_options)
+    def lexical_search(case_id: str, series_id: ObjectId, selection: LexicalQuery):
+        return lexical.search(case_id, series_id, selection)
+
+    @router.post(lexical_path + "/citation", response_model=LexicalCitation, **lexical_options)
+    def lexical_citation(case_id: str, series_id: ObjectId, selection: LexicalCitationRequest):
+        return lexical.citation(case_id, series_id, selection)
 
     @router.get("/{series_id}/versions/{version}/original", response_class=StreamingResponse, responses={200: {
         "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},

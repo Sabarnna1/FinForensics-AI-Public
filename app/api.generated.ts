@@ -138,6 +138,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents/{series_id}/lexical/citation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lexical Citation */
+        post: operations["lexical_citation_api_cases__case_id__documents__series_id__lexical_citation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/lexical/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lexical Prepare */
+        post: operations["lexical_prepare_api_cases__case_id__documents__series_id__lexical_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/lexical/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lexical Search */
+        post: operations["lexical_search_api_cases__case_id__documents__series_id__lexical_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/lexical/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lexical Status */
+        post: operations["lexical_status_api_cases__case_id__documents__series_id__lexical_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/documents/{series_id}/operative": {
         parameters: {
             query?: never;
@@ -2001,6 +2069,244 @@ export interface components {
             /** Legal Name */
             legal_name: string;
         };
+        /** LexicalCitation */
+        LexicalCitation: {
+            /** Corpus Id */
+            corpus_id: string;
+            passage: components["schemas"]["LexicalPassage"];
+            source: components["schemas"]["LexicalSource"];
+        };
+        /** LexicalCitationRequest */
+        LexicalCitationRequest: {
+            /** As Of */
+            as_of?: string | null;
+            /** Chunk Id */
+            chunk_id: string;
+            /** Corpus Id */
+            corpus_id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "filing_inspection" | "as_of";
+            /** Section */
+            section?: ("financial_statements" | "balance_sheet" | "profit_loss" | "cash_flow" | "accounting_policies" | "notes" | "receivables" | "related_party" | "contingencies" | "borrowings" | "audit_report" | "audit_opinion" | "basis_for_opinion" | "key_audit_matters" | "going_concern" | "emphasis" | "other_matter" | "caro" | "governance" | "ownership" | "risk_factors" | "offer_structure" | "objects" | "restated_financials") | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** LexicalCoverage */
+        LexicalCoverage: {
+            /** Chunks */
+            chunks: number;
+            /** Excluded Codepoints */
+            excluded_codepoints: {
+                [key: string]: number;
+            };
+            /** Excluded Pages */
+            excluded_pages: {
+                [key: string]: number;
+            };
+            /** Excluded Spans */
+            excluded_spans: {
+                [key: string]: number;
+            };
+            /** Pages Considered */
+            pages_considered: number;
+            /** Source Spans */
+            source_spans: number;
+            /** Withheld Table Page Count */
+            withheld_table_page_count: number;
+        };
+        /** LexicalHeading */
+        LexicalHeading: {
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "financial_statements" | "balance_sheet" | "profit_loss" | "cash_flow" | "accounting_policies" | "notes" | "receivables" | "related_party" | "contingencies" | "borrowings" | "audit_report" | "audit_opinion" | "basis_for_opinion" | "key_audit_matters" | "going_concern" | "emphasis" | "other_matter" | "caro" | "governance" | "ownership" | "risk_factors" | "offer_structure" | "objects" | "restated_financials";
+            /** End */
+            end: number;
+            /** Ordinal */
+            ordinal: number;
+            /** Page */
+            page: number;
+            /** Page Sha256 */
+            page_sha256: string;
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
+        };
+        /** LexicalPassage */
+        LexicalPassage: {
+            /** Chunk Id */
+            chunk_id: string;
+            /**
+             * Claim Scope
+             * @default narrative_only
+             * @constant
+             */
+            claim_scope?: "narrative_only";
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Headings */
+            headings: components["schemas"]["LexicalHeading"][];
+            /** Ordinal */
+            ordinal: number;
+            /** Score */
+            score?: number | null;
+            /** Spans */
+            spans: components["schemas"]["LexicalSpan"][];
+            /** Text */
+            text: string;
+        };
+        /** LexicalQuery */
+        LexicalQuery: {
+            /** As Of */
+            as_of?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "filing_inspection" | "as_of";
+            /** Query */
+            query: string;
+            /** Section */
+            section?: ("financial_statements" | "balance_sheet" | "profit_loss" | "cash_flow" | "accounting_policies" | "notes" | "receivables" | "related_party" | "contingencies" | "borrowings" | "audit_report" | "audit_opinion" | "basis_for_opinion" | "key_audit_matters" | "going_concern" | "emphasis" | "other_matter" | "caro" | "governance" | "ownership" | "risk_factors" | "offer_structure" | "objects" | "restated_financials") | null;
+            /**
+             * Top K
+             * @default 10
+             */
+            top_k?: number;
+            /** Version */
+            version?: number | null;
+        };
+        /** LexicalReadiness */
+        LexicalReadiness: {
+            /** Corpus Id */
+            corpus_id?: string | null;
+            coverage?: components["schemas"]["LexicalCoverage"] | null;
+            /**
+             * Eligible Bytes
+             * @default 0
+             */
+            eligible_bytes?: number;
+            /**
+             * Eligible Chunks
+             * @default 0
+             */
+            eligible_chunks?: number;
+            /** Method */
+            method: string;
+            /** Reason */
+            reason?: string | null;
+            /** Sections */
+            sections?: ("financial_statements" | "balance_sheet" | "profit_loss" | "cash_flow" | "accounting_policies" | "notes" | "receivables" | "related_party" | "contingencies" | "borrowings" | "audit_report" | "audit_opinion" | "basis_for_opinion" | "key_audit_matters" | "going_concern" | "emphasis" | "other_matter" | "caro" | "governance" | "ownership" | "risk_factors" | "offer_structure" | "objects" | "restated_financials")[];
+            source?: components["schemas"]["LexicalSource"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_prepared" | "ready" | "empty_corpus" | "source_not_ready" | "unverified_chronology" | "not_operative" | "migration_required";
+        };
+        /** LexicalResult */
+        LexicalResult: {
+            /** Corpus Id */
+            corpus_id?: string | null;
+            coverage?: components["schemas"]["LexicalCoverage"] | null;
+            /**
+             * Eligible Bytes
+             * @default 0
+             */
+            eligible_bytes?: number;
+            /**
+             * Eligible Chunks
+             * @default 0
+             */
+            eligible_chunks?: number;
+            /** Items */
+            items: components["schemas"]["LexicalPassage"][];
+            /** Method */
+            method: string;
+            /** Reason */
+            reason?: string | null;
+            /** Sections */
+            sections?: ("financial_statements" | "balance_sheet" | "profit_loss" | "cash_flow" | "accounting_policies" | "notes" | "receivables" | "related_party" | "contingencies" | "borrowings" | "audit_report" | "audit_opinion" | "basis_for_opinion" | "key_audit_matters" | "going_concern" | "emphasis" | "other_matter" | "caro" | "governance" | "ownership" | "risk_factors" | "offer_structure" | "objects" | "restated_financials")[];
+            source?: components["schemas"]["LexicalSource"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "matches" | "no_match" | "empty_corpus";
+        };
+        /** LexicalSelection */
+        LexicalSelection: {
+            /** As Of */
+            as_of?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "filing_inspection" | "as_of";
+            /** Section */
+            section?: ("financial_statements" | "balance_sheet" | "profit_loss" | "cash_flow" | "accounting_policies" | "notes" | "receivables" | "related_party" | "contingencies" | "borrowings" | "audit_report" | "audit_opinion" | "basis_for_opinion" | "key_audit_matters" | "going_concern" | "emphasis" | "other_matter" | "caro" | "governance" | "ownership" | "risk_factors" | "offer_structure" | "objects" | "restated_financials") | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** LexicalSource */
+        LexicalSource: {
+            /** As Of */
+            as_of: string | null;
+            /** Config */
+            config: {
+                [key: string]: string | number;
+            };
+            /** Extraction Config Hash */
+            extraction_config_hash: string;
+            /** Generation Id */
+            generation_id: string;
+            /** Issuer Id */
+            issuer_id: string;
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /** Original Sha256 */
+            original_sha256: string;
+            /** Scope Review */
+            scope_review: number;
+            /** Series Id */
+            series_id: string;
+            /** Structure Binding */
+            structure_binding: string;
+            /** Structure Digest */
+            structure_digest: string;
+            /**
+             * Temporal Mode
+             * @enum {string}
+             */
+            temporal_mode: "filing_inspection" | "operative_at_cutoff";
+            /** Version */
+            version: number;
+            /** Workspace */
+            workspace: string;
+        };
+        /** LexicalSpan */
+        LexicalSpan: {
+            /** End */
+            end: number;
+            /** Flags */
+            flags: string[];
+            /** Page */
+            page: number;
+            /** Page Sha256 */
+            page_sha256: string;
+            /** Start */
+            start: number;
+            /**
+             * Status
+             * @constant
+             */
+            status: "native";
+        };
         /** LineMetadata */
         LineMetadata: {
             /** Basis */
@@ -3523,6 +3829,366 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    lexical_citation_api_cases__case_id__documents__series_id__lexical_citation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LexicalCitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexicalCitation"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    lexical_prepare_api_cases__case_id__documents__series_id__lexical_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LexicalSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexicalReadiness"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    lexical_search_api_cases__case_id__documents__series_id__lexical_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LexicalQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexicalResult"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    lexical_status_api_cases__case_id__documents__series_id__lexical_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LexicalSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexicalReadiness"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

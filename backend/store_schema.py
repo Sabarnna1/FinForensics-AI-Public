@@ -9,7 +9,8 @@ import pysqlite3 as sqlite
 REPORT_VERSION = 2
 DOCUMENT_VERSION = 3
 EXTRACTION_VERSION = 4
-VERSION = 5
+STRUCTURE_VERSION = 5
+VERSION = 6
 BUSY_TIMEOUT_MS = 10_000
 
 SCHEMA = (
@@ -329,6 +330,34 @@ STRUCTURE_SCHEMA = (
         FOREIGN KEY(generation_id,page_index) REFERENCES document_extraction_pages(generation_id,page_index) ON DELETE CASCADE
     ) WITHOUT ROWID""",
     """CREATE INDEX structure_by_page ON document_structure_items(generation_id,page_index,ordinal)""",
+)
+
+
+CHUNK_TABLES = {"document_chunk_sets", "document_chunks"}
+CHUNK_SCHEMA = (
+    """CREATE UNIQUE INDEX extraction_chunk_scope
+        ON document_extractions(id,workspace,issuer_id,series_id,version,sha256)""",
+    """CREATE TABLE document_chunk_sets (
+        generation_id TEXT PRIMARY KEY REFERENCES document_structures(generation_id) ON DELETE CASCADE,
+        workspace TEXT NOT NULL, issuer_id TEXT NOT NULL, series_id TEXT NOT NULL,
+        version INTEGER NOT NULL, sha256 TEXT NOT NULL,
+        binding TEXT NOT NULL CHECK(length(binding)=64),
+        structure_digest TEXT NOT NULL CHECK(length(structure_digest)=64),
+        config TEXT NOT NULL CHECK(json_valid(config)),
+        summary TEXT NOT NULL CHECK(json_valid(summary)),
+        UNIQUE(workspace,issuer_id,series_id,version),
+        FOREIGN KEY(generation_id,workspace,issuer_id,series_id,version,sha256)
+            REFERENCES document_extractions(id,workspace,issuer_id,series_id,version,sha256) ON DELETE CASCADE
+    ) WITHOUT ROWID""",
+    """CREATE TABLE document_chunks (
+        generation_id TEXT NOT NULL REFERENCES document_chunk_sets(generation_id) ON DELETE CASCADE,
+        ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 6000),
+        chunk_id TEXT NOT NULL UNIQUE CHECK(length(chunk_id)=64),
+        content_sha256 TEXT NOT NULL CHECK(length(content_sha256)=64),
+        text TEXT NOT NULL CHECK(length(CAST(text AS BLOB)) BETWEEN 1 AND 8000),
+        locator TEXT NOT NULL CHECK(json_valid(locator) AND length(CAST(locator AS BLOB)) <= 8192),
+        PRIMARY KEY(generation_id,ordinal)
+    ) WITHOUT ROWID""",
 )
 
 

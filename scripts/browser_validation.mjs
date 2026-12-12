@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -42,6 +42,16 @@ async function ready(url, child) {
   throw new Error("Local test server did not become ready.");
 }
 
+async function stop(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child, "exit");
+  if (process.platform === "win32") {
+    const killed = spawnSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    if (killed.status !== 0) child.kill("SIGTERM");
+  } else child.kill("SIGTERM");
+  assert.ok(await Promise.race([exited.then(() => true), delay(5000, false)]), "An isolated test server failed to stop.");
+}
+
 try {
   const apiPort = await port(), appPort = await port();
   const api = "http://127.0.0.1:" + apiPort, ui = "http://127.0.0.1:" + appPort;
@@ -49,13 +59,14 @@ try {
   const tsconfig = resolve(temp, "tsconfig.json");
   writeFileSync(tsconfig, JSON.stringify({ extends: "../../tsconfig.json", compilerOptions: { incremental: false } }));
   const env = { ...process.env, FINFORENSICS_DB: resolve(temp, "browser.sqlite3"),
-    LLM_ENABLED: "true", LLM_PROVIDER: "mock", GROQ_API_KEY: "",
+    PYTHON_DOTENV_DISABLED: "1", LLM_ENABLED: "true", LLM_PROVIDER: "mock", GROQ_API_KEY: "",
     FINFORENSICS_STAGING_TTL_SECONDS: "600", FINFORENSICS_CORS_ORIGINS: ui,
     FINFORENSICS_E2E_DIST: relative(project, resolve(temp, ".next")).split(sep).join("/"),
     FINFORENSICS_E2E_TSCONFIG: relative(project, tsconfig).split(sep).join("/"),
     NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_BASE_PATH: "", FINFORENSICS_STATIC: "0", NEXT_TELEMETRY_DISABLED: "1" };
-  const backend = launch("API", python, ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
+  const startBackend = () => launch("API", python, ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
     "--port", String(apiPort), "--no-access-log"], env);
+  let backend = startBackend();
   await ready(api + "/api/health", backend);
   const build = launch("Next build", process.execPath, ["node_modules/next/dist/bin/next", "build"], env);
   assert.equal((await once(build, "exit"))[0], 0, "Isolated production build failed");
@@ -65,17 +76,16 @@ try {
   assert.deepEqual(await (await fetch(api + "/openapi.json")).json(), JSON.parse(readFileSync("docs/openapi.json", "utf8")));
   const config = process.env.FINFORENSICS_BROWSER_CHANNEL;
   browser = await chromium.launch(config === "chromium" ? { headless: true } : { headless: true, channel: config || "chrome" });
-  await browserWorkflows(browser, { api, ui, temp });
+  const receipts = process.env.FINFORENSICS_BROWSER_RECEIPTS;
+  if (receipts) mkdirSync(receipts, { recursive: true });
+  await browserWorkflows(browser, { api, ui, receipts, restartBackend: async () => {
+    await stop(backend);
+    backend = startBackend();
+    await ready(api + "/api/health", backend);
+  } });
 } finally {
   if (browser) await browser.close();
-  for (const child of processes.reverse()) {
-    if (child.exitCode === null && child.pid) {
-      const exited = new Promise(resolve => child.once("exit", resolve));
-      child.kill("SIGTERM");
-      const stopped = await Promise.race([exited.then(() => true), delay(5000, false)]);
-      assert.ok(stopped, "An isolated test server failed to stop.");
-    }
-  }
+  for (const child of processes.reverse()) await stop(child);
   assert.ok(temp.startsWith(dataDir + sep + ".phase14-") && dataDir.startsWith(project + sep));
   if (existsSync(temp)) rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
 }

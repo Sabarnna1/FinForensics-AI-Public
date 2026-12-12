@@ -24,7 +24,7 @@ function syntheticPdf(width = 72, text = "Synthetic operating cash flow 225.60")
   return Buffer.from(body + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${crossReference}\n%%EOF\n`);
 }
 
-export async function browserWorkflows(browser, { api, ui }) {
+export async function browserWorkflows(browser, { api, ui, receipts, restartBackend }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(18000);
@@ -524,6 +524,71 @@ export async function browserWorkflows(browser, { api, ui }) {
     await visible(documents.getByText("Access revoked and the stored original removed."));
     assert.equal(await documents.getByRole("link", { name: "Download original" }).count(), 0);
     assert.equal(await documents.locator("pre").filter({hasText:plainText}).count(), 0);
+
+    const narrative = "The committee reviewed supplier concentration and supporting operational records. <b data-lexical-probe>Plain source text</b>";
+    const narrativePdf = syntheticPdf(500, "Risk Factors\n" + narrative);
+    await stageOriginal(narrativePdf);
+    await docField("Filing series label").fill("Synthetic lexical narrative");
+    await documents.getByRole("checkbox", { name: /I reviewed the issuer/ }).check();
+    await docButton("Register PDF").click();
+    await visible(documents.getByText("Registered Synthetic lexical narrative, version 1."));
+    await docButton("Extract native text").click();
+    await visible(documents.getByText(/Completed · review required · 1 of 1 pages recorded/));
+    await documents.getByRole("checkbox", { name: "I reviewed coverage and page limitations" }).check();
+    await docButton("Activate generation").click();
+    await docButton("Generate document structure").click();
+    const lexical = documents.getByRole("region", { name: "Lexical document search" });
+    const searchButton = name => lexical.getByRole("button", { name, exact: true });
+    await visible(lexical.getByText("Prepare search passages for this reviewed filing.", { exact: true }));
+    await searchButton("Prepare search passages").click();
+    await visible(lexical.getByText(/Filing inspection only.*1 eligible passages/));
+    const terms = lexical.getByLabel("Search terms", { exact: true });
+    await terms.fill("supplier concentration");
+    const onSearch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/lexical/search"));
+    await searchButton("Search passages").click();
+    const searchResponse = await onSearch;
+    const found = await searchResponse.json();
+    await visible(lexical.getByText(narrative, { exact: true }));
+    assert.equal(await lexical.locator("[data-lexical-probe]").count(), 0);
+    await searchButton("Inspect passage source").click();
+    await visible(lexical.getByRole("heading", { name: "Exact passage provenance" }));
+    await lexical.getByText(/Native page 1 · offsets/).click();
+    await visible(lexical.locator("pre").filter({ hasText: narrative }));
+    if (receipts) {
+      await lexical.getByRole("heading", { name: "Exact passage provenance" }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve(receipts, "lexical-desktop.png") });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    if (receipts) await page.screenshot({ path: resolve(receipts, "lexical-390.png") });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    assert.deepEqual(await download(searchButton("Download passage original"), ".pdf"), narrativePdf);
+    await visible(lexical.getByText(narrative, { exact: true }));
+    await terms.fill("nonmatching sentinel");
+    await searchButton("Search passages").click();
+    await visible(lexical.getByText(/No matching eligible passages/));
+    await lexical.getByLabel("Search mode", { exact: true }).selectOption("as_of");
+    await lexical.getByLabel("Search cutoff", { exact: true }).fill("2024-10-01");
+    await visible(lexical.getByText(/Verified public availability is missing or ambiguous/));
+    await restartBackend();
+    await page.reload();
+    await button("My cases").click();
+    await inspect("Synthetic Browser Ledger").click();
+    await button("Documents").click();
+    await docButton("Inspect Synthetic lexical narrative").click();
+    await visible(lexical.getByText(/Filing inspection only.*1 eligible passages/));
+    await terms.fill("supplier concentration");
+    await searchButton("Search passages").click();
+    await visible(lexical.getByText(narrative, { exact: true }));
+    page.once("dialog", prompt => prompt.accept());
+    await docButton("Delete version").click();
+    await visible(documents.getByText("Access revoked and the stored original removed."));
+    assert.equal(await lexical.count(), 0);
+    const stale = await context.request.post(searchResponse.url().replace(/\/search$/, "/citation"), { data: { mode: "filing_inspection", version: 1,
+      corpus_id: found.corpus_id, chunk_id: found.items[0].chunk_id } });
+    assert.equal(stale.status(), 404);
+    console.log("PASS lexical preparation, ranking, exact citation, PDF download, no match, unknown cutoff, 390px, restart and revocation");
+
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));

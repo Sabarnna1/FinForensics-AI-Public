@@ -4220,6 +4220,857 @@
         "title": "IssuerLink",
         "type": "object"
       },
+      "LexicalCitation": {
+        "properties": {
+          "corpus_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Corpus Id",
+            "type": "string"
+          },
+          "passage": {
+            "$ref": "#/components/schemas/LexicalPassage"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LexicalSource"
+          }
+        },
+        "required": [
+          "source",
+          "corpus_id",
+          "passage"
+        ],
+        "title": "LexicalCitation",
+        "type": "object"
+      },
+      "LexicalCitationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "chunk_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "corpus_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Corpus Id",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "filing_inspection",
+              "as_of"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "enum": [
+                  "financial_statements",
+                  "balance_sheet",
+                  "profit_loss",
+                  "cash_flow",
+                  "accounting_policies",
+                  "notes",
+                  "receivables",
+                  "related_party",
+                  "contingencies",
+                  "borrowings",
+                  "audit_report",
+                  "audit_opinion",
+                  "basis_for_opinion",
+                  "key_audit_matters",
+                  "going_concern",
+                  "emphasis",
+                  "other_matter",
+                  "caro",
+                  "governance",
+                  "ownership",
+                  "risk_factors",
+                  "offer_structure",
+                  "objects",
+                  "restated_financials"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "mode",
+          "corpus_id",
+          "chunk_id"
+        ],
+        "title": "LexicalCitationRequest",
+        "type": "object"
+      },
+      "LexicalCoverage": {
+        "properties": {
+          "chunks": {
+            "title": "Chunks",
+            "type": "integer"
+          },
+          "excluded_codepoints": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Excluded Codepoints",
+            "type": "object"
+          },
+          "excluded_pages": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Excluded Pages",
+            "type": "object"
+          },
+          "excluded_spans": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Excluded Spans",
+            "type": "object"
+          },
+          "pages_considered": {
+            "title": "Pages Considered",
+            "type": "integer"
+          },
+          "source_spans": {
+            "title": "Source Spans",
+            "type": "integer"
+          },
+          "withheld_table_page_count": {
+            "title": "Withheld Table Page Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pages_considered",
+          "source_spans",
+          "chunks",
+          "excluded_pages",
+          "excluded_spans",
+          "excluded_codepoints",
+          "withheld_table_page_count"
+        ],
+        "title": "LexicalCoverage",
+        "type": "object"
+      },
+      "LexicalHeading": {
+        "properties": {
+          "classification": {
+            "enum": [
+              "financial_statements",
+              "balance_sheet",
+              "profit_loss",
+              "cash_flow",
+              "accounting_policies",
+              "notes",
+              "receivables",
+              "related_party",
+              "contingencies",
+              "borrowings",
+              "audit_report",
+              "audit_opinion",
+              "basis_for_opinion",
+              "key_audit_matters",
+              "going_concern",
+              "emphasis",
+              "other_matter",
+              "caro",
+              "governance",
+              "ownership",
+              "risk_factors",
+              "offer_structure",
+              "objects",
+              "restated_financials"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Page Sha256",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordinal",
+          "classification",
+          "text",
+          "page",
+          "start",
+          "end",
+          "page_sha256"
+        ],
+        "title": "LexicalHeading",
+        "type": "object"
+      },
+      "LexicalPassage": {
+        "properties": {
+          "chunk_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "claim_scope": {
+            "const": "narrative_only",
+            "default": "narrative_only",
+            "title": "Claim Scope",
+            "type": "string"
+          },
+          "content_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "headings": {
+            "items": {
+              "$ref": "#/components/schemas/LexicalHeading"
+            },
+            "title": "Headings",
+            "type": "array"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/LexicalSpan"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "ordinal",
+          "content_sha256",
+          "text",
+          "spans",
+          "headings"
+        ],
+        "title": "LexicalPassage",
+        "type": "object"
+      },
+      "LexicalQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "mode": {
+            "enum": [
+              "filing_inspection",
+              "as_of"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "enum": [
+                  "financial_statements",
+                  "balance_sheet",
+                  "profit_loss",
+                  "cash_flow",
+                  "accounting_policies",
+                  "notes",
+                  "receivables",
+                  "related_party",
+                  "contingencies",
+                  "borrowings",
+                  "audit_report",
+                  "audit_opinion",
+                  "basis_for_opinion",
+                  "key_audit_matters",
+                  "going_concern",
+                  "emphasis",
+                  "other_matter",
+                  "caro",
+                  "governance",
+                  "ownership",
+                  "risk_factors",
+                  "offer_structure",
+                  "objects",
+                  "restated_financials"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "top_k": {
+            "default": 10,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "mode",
+          "query"
+        ],
+        "title": "LexicalQuery",
+        "type": "object"
+      },
+      "LexicalReadiness": {
+        "properties": {
+          "corpus_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corpus Id"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LexicalCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eligible_bytes": {
+            "default": 0,
+            "title": "Eligible Bytes",
+            "type": "integer"
+          },
+          "eligible_chunks": {
+            "default": 0,
+            "title": "Eligible Chunks",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sections": {
+            "items": {
+              "enum": [
+                "financial_statements",
+                "balance_sheet",
+                "profit_loss",
+                "cash_flow",
+                "accounting_policies",
+                "notes",
+                "receivables",
+                "related_party",
+                "contingencies",
+                "borrowings",
+                "audit_report",
+                "audit_opinion",
+                "basis_for_opinion",
+                "key_audit_matters",
+                "going_concern",
+                "emphasis",
+                "other_matter",
+                "caro",
+                "governance",
+                "ownership",
+                "risk_factors",
+                "offer_structure",
+                "objects",
+                "restated_financials"
+              ],
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LexicalSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "not_prepared",
+              "ready",
+              "empty_corpus",
+              "source_not_ready",
+              "unverified_chronology",
+              "not_operative",
+              "migration_required"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "method"
+        ],
+        "title": "LexicalReadiness",
+        "type": "object"
+      },
+      "LexicalResult": {
+        "properties": {
+          "corpus_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corpus Id"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LexicalCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eligible_bytes": {
+            "default": 0,
+            "title": "Eligible Bytes",
+            "type": "integer"
+          },
+          "eligible_chunks": {
+            "default": 0,
+            "title": "Eligible Chunks",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LexicalPassage"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sections": {
+            "items": {
+              "enum": [
+                "financial_statements",
+                "balance_sheet",
+                "profit_loss",
+                "cash_flow",
+                "accounting_policies",
+                "notes",
+                "receivables",
+                "related_party",
+                "contingencies",
+                "borrowings",
+                "audit_report",
+                "audit_opinion",
+                "basis_for_opinion",
+                "key_audit_matters",
+                "going_concern",
+                "emphasis",
+                "other_matter",
+                "caro",
+                "governance",
+                "ownership",
+                "risk_factors",
+                "offer_structure",
+                "objects",
+                "restated_financials"
+              ],
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LexicalSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "matches",
+              "no_match",
+              "empty_corpus"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "method",
+          "items"
+        ],
+        "title": "LexicalResult",
+        "type": "object"
+      },
+      "LexicalSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "mode": {
+            "enum": [
+              "filing_inspection",
+              "as_of"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "enum": [
+                  "financial_statements",
+                  "balance_sheet",
+                  "profit_loss",
+                  "cash_flow",
+                  "accounting_policies",
+                  "notes",
+                  "receivables",
+                  "related_party",
+                  "contingencies",
+                  "borrowings",
+                  "audit_report",
+                  "audit_opinion",
+                  "basis_for_opinion",
+                  "key_audit_matters",
+                  "going_concern",
+                  "emphasis",
+                  "other_matter",
+                  "caro",
+                  "governance",
+                  "ownership",
+                  "risk_factors",
+                  "offer_structure",
+                  "objects",
+                  "restated_financials"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "LexicalSelection",
+        "type": "object"
+      },
+      "LexicalSource": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "config": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Config",
+            "type": "object"
+          },
+          "extraction_config_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Extraction Config Hash",
+            "type": "string"
+          },
+          "generation_id": {
+            "title": "Generation Id",
+            "type": "string"
+          },
+          "issuer_id": {
+            "title": "Issuer Id",
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "original_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Original Sha256",
+            "type": "string"
+          },
+          "scope_review": {
+            "title": "Scope Review",
+            "type": "integer"
+          },
+          "series_id": {
+            "title": "Series Id",
+            "type": "string"
+          },
+          "structure_binding": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Structure Binding",
+            "type": "string"
+          },
+          "structure_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Structure Digest",
+            "type": "string"
+          },
+          "temporal_mode": {
+            "enum": [
+              "filing_inspection",
+              "operative_at_cutoff"
+            ],
+            "title": "Temporal Mode",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workspace": {
+            "title": "Workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace",
+          "issuer_id",
+          "series_id",
+          "version",
+          "original_sha256",
+          "generation_id",
+          "extraction_config_hash",
+          "manifest_sha256",
+          "structure_binding",
+          "structure_digest",
+          "scope_review",
+          "temporal_mode",
+          "as_of",
+          "config"
+        ],
+        "title": "LexicalSource",
+        "type": "object"
+      },
+      "LexicalSpan": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Page Sha256",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "status": {
+            "const": "native",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "start",
+          "end",
+          "page_sha256",
+          "status",
+          "flags"
+        ],
+        "title": "LexicalSpan",
+        "type": "object"
+      },
       "LineMetadata": {
         "additionalProperties": false,
         "properties": {
@@ -8111,6 +8962,494 @@
           }
         },
         "summary": "Discard",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/lexical/citation": {
+      "post": {
+        "operationId": "lexical_citation_api_cases__case_id__documents__series_id__lexical_citation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LexicalCitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LexicalCitation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Lexical Citation",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/lexical/prepare": {
+      "post": {
+        "operationId": "lexical_prepare_api_cases__case_id__documents__series_id__lexical_prepare_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LexicalSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LexicalReadiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Lexical Prepare",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/lexical/search": {
+      "post": {
+        "operationId": "lexical_search_api_cases__case_id__documents__series_id__lexical_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LexicalQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LexicalResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Lexical Search",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/lexical/status": {
+      "post": {
+        "operationId": "lexical_status_api_cases__case_id__documents__series_id__lexical_status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LexicalSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LexicalReadiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Lexical Status",
         "tags": [
           "documents"
         ]

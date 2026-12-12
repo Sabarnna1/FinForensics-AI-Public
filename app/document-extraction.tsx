@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DocumentStructurePanel } from "./document-structure";
+import { DocumentLexicalPanel } from "./document-lexical";
 import { ApiError, request } from "./api";
 import type { components } from "./api.generated";
 
@@ -57,7 +58,7 @@ function generationLabel(job: Generation) {
   return job.error_code === "interrupted" ? "Interrupted" : "Failed";
 }
 
-export function DocumentExtractionPanel({ route }: { route: string }) {
+export function DocumentExtractionPanel({ route, filingVersion }: { route: string; filingVersion: number }) {
   const url = route + "/extractions";
   const [jobs, setJobs] = useState<Generation[]>();
   const [chosen, setChosen] = useState("");
@@ -70,6 +71,7 @@ export function DocumentExtractionPanel({ route }: { route: string }) {
   const [revision, setRevision] = useState(0);
   const [reviewed, setReviewed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [structureRevision, setStructureRevision] = useState(0);
   const job = jobs?.find(item => item.id === chosen) ?? jobs?.[0];
   const elapsed = job?.started_at && Math.max(0,
     Math.floor(((job.finished_at ? Date.parse(job.finished_at) : Date.now()) - Date.parse(job.started_at)) / 1000));
@@ -212,7 +214,10 @@ export function DocumentExtractionPanel({ route }: { route: string }) {
         </details>
         {page.text && <pre className="document-native-text">{page.text}</pre>}
       </div>}
-      {job.active && <DocumentStructurePanel key={url + job.id} route={url + "/" + job.id + "/structure"} onInspect={n => { setNumber(n); void inspect(n); }}/>}
+      {job.active && <DocumentStructurePanel key={url + job.id} route={url + "/" + job.id + "/structure"}
+        onInspect={n => { setNumber(n); void inspect(n); }} onGenerated={() => setStructureRevision(value => value + 1)}/>}
     </>}
+    <DocumentLexicalPanel key={(jobs?.find(item => item.active)?.id ?? "pending") + "/" + structureRevision}
+      route={route} version={filingVersion}/>
   </section>;
 }
