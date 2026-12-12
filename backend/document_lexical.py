@@ -9,7 +9,7 @@ from .document_chunks import digest, encode
 from .document_storage import DocumentError
 from .document_store import VERSION_SELECT, VERSION_WHERE, conflict, missing
 from .document_timeline import resolve_operative
-from .store_schema import VERSION, sqlite
+from .store_schema import CHUNK_VERSION, sqlite
 
 METHOD = "fts5-unicode61-bm25-1"
 TOKENIZER = "unicode61 remove_diacritics 2 categories 'L* N* Co Mn Mc'"
@@ -75,7 +75,7 @@ class DocumentLexical:
 
     def _resolve(self, case, series, selection):
         with self.store.connect() as con:
-            if self.store.repository.schema_version < VERSION:
+            if self.store.repository.schema_version < CHUNK_VERSION:
                 raise conflict("chunk_migration_required", "Document search requires the explicit SQLite v6 migration.")
             scope, _, _ = self.store.scope_for(con, case, series)
             if selection.as_of is not None:

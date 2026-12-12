@@ -20,11 +20,13 @@ from .document_contracts import (
 )
 from .document_chunks import DocumentChunks
 from .document_lexical import DocumentLexical
+from .document_semantic import DocumentSemantic
 from .document_structure import DocumentStructure
 from .structure_contracts import LocationReview, StructureView
 from .document_storage import BLOCK_SIZE, DocumentError, storage_error, too_large
 from .extraction_contracts import ExtractionGeneration, ExtractionPage, ExtractionPageList
 from .lexical_contracts import LexicalCitation, LexicalCitationRequest, LexicalQuery, LexicalReadiness, LexicalResult, LexicalSelection
+from .semantic_contracts import SemanticReadiness, SemanticResult
 
 METADATA_BYTES = 16 * 1024
 UPLOAD_OVERHEAD = 16 * 1024
@@ -132,7 +134,7 @@ async def stage_document(store, case_id, request):
         store.storage.slots.release()
 
 
-def document_router(store, extractions):
+def document_router(store, extractions, embedding_runtime):
     router = APIRouter(prefix="/api/cases/{case_id}/documents", tags=["documents"], responses={
         code: {"model": ApiError} for code in (403, 404, 409, 422, 503)
     })
@@ -267,6 +269,28 @@ def document_router(store, extractions):
     @router.post(lexical_path + "/citation", response_model=LexicalCitation, **lexical_options)
     def lexical_citation(case_id: str, series_id: ObjectId, selection: LexicalCitationRequest):
         return lexical.citation(case_id, series_id, selection)
+
+    semantic = DocumentSemantic(lexical, embedding_runtime)
+    semantic_path = "/{series_id}/semantic"
+    semantic_options = {**lexical_options, "responses": {
+        **lexical_options["responses"], 503: {"model": ApiError},
+    }}
+
+    @router.post(semantic_path + "/status", response_model=SemanticReadiness, **semantic_options)
+    def semantic_status(case_id: str, series_id: ObjectId, selection: LexicalSelection):
+        return semantic.status(case_id, series_id, selection)
+
+    @router.post(semantic_path + "/prepare", response_model=SemanticReadiness, **semantic_options)
+    def semantic_prepare(case_id: str, series_id: ObjectId, selection: LexicalSelection):
+        return semantic.prepare(case_id, series_id, selection)
+
+    @router.post(semantic_path + "/search", response_model=SemanticResult, **semantic_options)
+    def semantic_search(case_id: str, series_id: ObjectId, selection: LexicalQuery):
+        return semantic.search(case_id, series_id, selection)
+
+    @router.post(semantic_path + "/citation", response_model=LexicalCitation, **semantic_options)
+    def semantic_citation(case_id: str, series_id: ObjectId, selection: LexicalCitationRequest):
+        return semantic.citation(case_id, series_id, selection)
 
     @router.get("/{series_id}/versions/{version}/original", response_class=StreamingResponse, responses={200: {
         "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},

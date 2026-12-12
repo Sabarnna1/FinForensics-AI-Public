@@ -57,16 +57,19 @@ try {
   const api = "http://127.0.0.1:" + apiPort, ui = "http://127.0.0.1:" + appPort;
   const python = process.env.FINFORENSICS_PYTHON || (process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
   const tsconfig = resolve(temp, "tsconfig.json");
+  const semantic = process.env.FINFORENSICS_E2E_SEMANTIC === "1";
   writeFileSync(tsconfig, JSON.stringify({ extends: "../../tsconfig.json", compilerOptions: { incremental: false } }));
   const env = { ...process.env, FINFORENSICS_DB: resolve(temp, "browser.sqlite3"),
     PYTHON_DOTENV_DISABLED: "1", LLM_ENABLED: "true", LLM_PROVIDER: "mock", GROQ_API_KEY: "",
+    FINFORENSICS_SEMANTIC: semantic ? "1" : "0",
     FINFORENSICS_STAGING_TTL_SECONDS: "600", FINFORENSICS_CORS_ORIGINS: ui,
     FINFORENSICS_E2E_DIST: relative(project, resolve(temp, ".next")).split(sep).join("/"),
     FINFORENSICS_E2E_TSCONFIG: relative(project, tsconfig).split(sep).join("/"),
     NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_BASE_PATH: "", FINFORENSICS_STATIC: "0", NEXT_TELEMETRY_DISABLED: "1" };
-  const startBackend = () => launch("API", python, ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
-    "--port", String(apiPort), "--no-access-log"], env);
-  let backend = startBackend();
+  const startBackend = (missingModel = false) => launch("API", python, ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
+    "--port", String(apiPort), "--no-access-log"], missingModel
+    ? { ...env, FINFORENSICS_EMBEDDING_MODEL_DIR: resolve(temp, "unavailable-model") } : env);
+  let backend = startBackend(semantic);
   await ready(api + "/api/health", backend);
   const build = launch("Next build", process.execPath, ["node_modules/next/dist/bin/next", "build"], env);
   assert.equal((await once(build, "exit"))[0], 0, "Isolated production build failed");
@@ -78,7 +81,7 @@ try {
   browser = await chromium.launch(config === "chromium" ? { headless: true } : { headless: true, channel: config || "chrome" });
   const receipts = process.env.FINFORENSICS_BROWSER_RECEIPTS;
   if (receipts) mkdirSync(receipts, { recursive: true });
-  await browserWorkflows(browser, { api, ui, receipts, restartBackend: async () => {
+  await browserWorkflows(browser, { api, ui, receipts, semantic, restartBackend: async () => {
     await stop(backend);
     backend = startBackend();
     await ready(api + "/api/health", backend);

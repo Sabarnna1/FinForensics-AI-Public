@@ -27,7 +27,8 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Issuer documents | Reviewed PDF upload, private originals, filing versions and publication history on SQLite v3 |
 | Native PDF extraction | Bounded page extraction, coverage review and generation activation on SQLite v4 or later |
 | Documentary structure | The owner accepted automated Chrome coverage of source-located sections, table identification, raw previews and explicit withholding. Genuine numeric admission is deferred. |
-| Lexical document search | The saved database is on verified SQLite v6. Search one scoped filing series for eligible narrative passages in filing-inspection or verified as-of mode, then inspect exact page citations or download the registered original. |
+| Lexical document search | The saved database is on verified SQLite v7. Search one scoped filing series for eligible narrative passages in filing-inspection or verified as-of mode, then inspect exact page citations or download the registered original. |
+| Optional semantic document search | On a local v7 database, a pinned CPU model ranks the same reviewed narrative by similarity. Lexical search remains the default on the saved v7 database. [Offline setup and acceptance](docs/phase-2.2B-semantic-retrieval.md) |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
@@ -183,6 +184,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [Native PDF extraction, review and explicit v4 migration](docs/phase-2.1B-native-extraction.md)
 - [Source-located structure, table review and disposable v5 walkthrough](docs/phase-2.1C-document-structure.md)
 - [Section-aware chunking, lexical retrieval, citations and saved v6 recovery](docs/phase-2.2A-chunking.md)
+- [Local semantic retrieval, evaluation and disposable v7 migration](docs/phase-2.2B-semantic-retrieval.md)
 - [Research context](docs/RESEARCH_CONTEXT.md)
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)

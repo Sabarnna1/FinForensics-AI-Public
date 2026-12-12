@@ -6,15 +6,19 @@ import type { components } from "./api.generated";
 
 type Schema = components["schemas"];
 type Selection = Schema["LexicalSelection"];
-type Readiness = Schema["LexicalReadiness"];
-type Results = Schema["LexicalResult"];
+type Readiness = Schema["LexicalReadiness"] | Schema["SemanticReadiness"];
+type Results = Schema["LexicalResult"] | Schema["SemanticResult"];
 type Passage = Schema["LexicalPassage"];
 type Citation = Schema["LexicalCitation"];
 type NativePage = Schema["ExtractionPage"];
 
+export type DocumentSearchMethod = "lexical" | "semantic";
+
 function label(name: string) { return name.replaceAll("_", " "); }
 
-export function DocumentLexicalPanel({ route, version }: { route: string; version: number }) {
+export function DocumentLexicalPanel({ route, version, method, onMethodChange }: {
+  route: string; version: number; method: DocumentSearchMethod; onMethodChange: (method: DocumentSearchMethod) => void;
+}) {
   const [mode, setMode] = useState<Selection["mode"]>("filing_inspection");
   const [cutoff, setCutoff] = useState("");
   const [section, setSection] = useState<Selection["section"]>(null);
@@ -24,10 +28,13 @@ export function DocumentLexicalPanel({ route, version }: { route: string; versio
   const [pages, setPages] = useState<NativePage[]>([]);
   const [opened, setOpened] = useState("");
   const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   const base = route.replace(/\/versions\/\d+$/, "");
-  const endpoint = base + "/lexical/";
+  const semantic = method === "semantic";
+  const heading = semantic ? "Semantic document search" : "Lexical document search";
+  const endpoint = base + "/" + method + "/";
   const usable = mode === "filing_inspection" || !!cutoff;
   const selection: Selection = mode === "filing_inspection" ? { mode, version, section } : { mode, as_of: cutoff, section };
 
@@ -47,6 +54,7 @@ export function DocumentLexicalPanel({ route, version }: { route: string; versio
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
+    setPreparing(semantic && operation === "prepare");
     setError("");
     try {
       const value = await request<T>(endpoint + operation, { ...json("POST", body), signal: controller.signal });
@@ -54,11 +62,11 @@ export function DocumentLexicalPanel({ route, version }: { route: string; versio
     } catch (e) {
       if (!controller.signal.aborted) {
         clearResult();
-        setReady(undefined);
+        if (!semantic || operation !== "prepare") setReady(undefined);
         setError(e instanceof Error ? e.message : "Documentary search is unavailable.");
       }
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (!controller.signal.aborted) { setBusy(false); setPreparing(false); }
     }
   }
 
@@ -150,9 +158,18 @@ export function DocumentLexicalPanel({ route, version }: { route: string; versio
     });
   }
 
-  return <section className="document-card" aria-label="Lexical document search" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-    <h4>Lexical document search</h4>
-    <p>Find term matches in reviewed narrative passages. Scores measure lexical relevance. Monetary values in narrative remain unverified, and withheld tables stay outside the search corpus.</p>
+  const prepareAllowed = semantic ? ready?.state === "not_prepared" && !!ready.source ||
+    ready?.state === "stale" || !!ready && "can_prepare" in ready && ready.can_prepare :
+    !ready?.reason || ready.state === "not_prepared";
+  return <section className="document-card" aria-label={heading} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+    <h4>{heading}</h4>
+    <label className="document-inline">Search method <select aria-label="Search method" value={method} onChange={event => {
+      invalidate(); setSection(null); onMethodChange(event.target.value as DocumentSearchMethod);
+    }}><option value="lexical">Lexical</option><option value="semantic">Semantic (local model)</option></select></label>
+    <p>{semantic ? "Find passages by meaning. Similarity ranks candidates and does not verify a claim or establish financial risk."
+      : "Find term matches in reviewed narrative passages. Scores measure lexical relevance."}
+      {" "}Monetary values in narrative remain unverified, and withheld tables stay outside the search corpus.</p>
+    {ready && "model" in ready && <p>{ready.model} · {ready.dimensions} dimensions · Local CPU</p>}
     <form className="document-inline" onSubmit={event => {
       event.preventDefault();
       clearResult();
@@ -174,18 +191,25 @@ export function DocumentLexicalPanel({ route, version }: { route: string; versio
       <label>Search terms<input value={query} maxLength={240} required disabled={busy} onChange={event => {
         setQuery(event.target.value); clearResult();
       }} /></label>
-      <button className="button" disabled={busy || !usable || !query.trim() || !ready?.source}>Search passages</button>
+      <button className="button" disabled={busy || !usable || !query.trim() || !ready?.source ||
+        semantic && ready.state !== "ready"}>Search passages</button>
     </form>
-    <button className="button" disabled={busy || !usable || !!ready?.reason && ready.state !== "not_prepared"} onClick={() => {
+    <button className="button" disabled={busy || !usable || !prepareAllowed} onClick={() => {
       clearResult(); void run<Readiness>("prepare", selection, setReady);
-    }}>Prepare search passages</button>
-    {busy && <p role="status">Checking documentary evidence…</p>}
+    }}>{semantic ? "Prepare local embeddings" : "Prepare search passages"}</button>
+    {semantic && ready?.state === "preparing" && !busy && <button className="button" onClick={() => {
+      void run<Readiness>("status", selection, setReady);
+    }}>Refresh embedding status</button>}
+    {(busy || ready?.state === "preparing") && <p role="status">{preparing || ready?.state === "preparing"
+      ? "Preparing embeddings on the local CPU…" : "Checking documentary evidence…"}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
     {ready?.reason && ready.state !== "not_prepared" && <p role="status">{ready.reason}</p>}
-    {ready?.state === "not_prepared" && <p>Prepare search passages for this reviewed filing.</p>}
+    {ready?.state === "not_prepared" && <p>{semantic ? ready.source ? "Prepare embeddings for this reviewed filing."
+      : "Prepare search passages in lexical mode before creating embeddings." : "Prepare search passages for this reviewed filing."}</p>}
+    {ready?.state === "stale" && <p>Prepare embeddings again for the current reviewed source.</p>}
     {ready?.source && <p>{ready.source.temporal_mode === "filing_inspection" ? "Filing inspection only" :
       "Operative filing at " + ready.source.as_of} · v{ready.source.version} · {ready.eligible_chunks} eligible passages.
-      The index is built from this selection at search time.</p>}
+      {" "}{semantic ? "Similarity uses vectors from this authorized selection." : "The index is built from this selection at search time."}</p>}
     {ready?.coverage && <p>Filing coverage · {ready.coverage.pages_considered} physical pages considered · {ready.coverage.withheld_table_page_count} table or grid pages withheld.
       Coverage gaps can hide disclosures.</p>}
     {ready?.state === "empty_corpus" && <p>No eligible narrative passages in this selection.</p>}
@@ -194,6 +218,7 @@ export function DocumentLexicalPanel({ route, version }: { route: string; versio
       <h5>{index + 1}. {item.headings.at(-1)?.text}</h5>
       <p>{label(item.headings.at(-1)?.classification ?? "")} · Physical {item.spans.length === 1 ? "page " : "pages "}
         {item.spans.map(span => span.page).join(", ")}</p>
+      {semantic && item.score != null && <p>Semantic similarity {item.score.toFixed(3)} · Review the exact passage before drawing conclusions.</p>}
       <blockquote style={{ whiteSpace: "pre-wrap" }}>{item.text}</blockquote>
       <div className="document-inline">
         <button className="button" disabled={busy} onClick={() => inspect(item)}>Inspect passage source</button>

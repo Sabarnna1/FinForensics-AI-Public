@@ -10,7 +10,8 @@ REPORT_VERSION = 2
 DOCUMENT_VERSION = 3
 EXTRACTION_VERSION = 4
 STRUCTURE_VERSION = 5
-VERSION = 6
+CHUNK_VERSION = 6
+VERSION = 7
 BUSY_TIMEOUT_MS = 10_000
 
 SCHEMA = (
@@ -357,6 +358,20 @@ CHUNK_SCHEMA = (
         text TEXT NOT NULL CHECK(length(CAST(text AS BLOB)) BETWEEN 1 AND 8000),
         locator TEXT NOT NULL CHECK(json_valid(locator) AND length(CAST(locator AS BLOB)) <= 8192),
         PRIMARY KEY(generation_id,ordinal)
+    ) WITHOUT ROWID""",
+)
+
+
+EMBEDDING_TABLES = {"document_embedding_sets"}
+EMBEDDING_SCHEMA = (
+    """CREATE TABLE document_embedding_sets (
+        generation_id TEXT PRIMARY KEY REFERENCES document_chunk_sets(generation_id) ON DELETE CASCADE,
+        source_id TEXT NOT NULL CHECK(length(source_id)=64),
+        configuration_id TEXT NOT NULL CHECK(length(configuration_id)=64),
+        vector_sha256 TEXT NOT NULL CHECK(length(vector_sha256)=64),
+        count INTEGER NOT NULL CHECK(count BETWEEN 1 AND 1200),
+        dimensions INTEGER NOT NULL CHECK(dimensions=384),
+        vectors BLOB NOT NULL CHECK(typeof(vectors)='blob' AND length(vectors)=count*dimensions*4)
     ) WITHOUT ROWID""",
 )
 

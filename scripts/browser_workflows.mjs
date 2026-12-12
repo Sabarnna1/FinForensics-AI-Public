@@ -24,7 +24,7 @@ function syntheticPdf(width = 72, text = "Synthetic operating cash flow 225.60")
   return Buffer.from(body + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${crossReference}\n%%EOF\n`);
 }
 
-export async function browserWorkflows(browser, { api, ui, receipts, restartBackend }) {
+export async function browserWorkflows(browser, { api, ui, receipts, restartBackend, semantic }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(18000);
@@ -570,6 +570,11 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await lexical.getByLabel("Search mode", { exact: true }).selectOption("as_of");
     await lexical.getByLabel("Search cutoff", { exact: true }).fill("2024-10-01");
     await visible(lexical.getByText(/Verified public availability is missing or ambiguous/));
+    const dense = documents.getByRole("region", { name: "Semantic document search" });
+    await lexical.getByLabel("Search method").selectOption("semantic");
+    await visible(dense.getByText(semantic ? /Install the pinned local runtime and verified model files/ : /Local semantic search is disabled/));
+    await dense.getByLabel("Search method").selectOption("lexical");
+    await visible(lexical.getByText(/Verified public availability is missing or ambiguous/));
     await restartBackend();
     await page.reload();
     await button("My cases").click();
@@ -580,6 +585,51 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await terms.fill("supplier concentration");
     await searchButton("Search passages").click();
     await visible(lexical.getByText(narrative, { exact: true }));
+    let denseResponse, semanticHit;
+    if (semantic) {
+      const selectDense = async () => lexical.getByLabel("Search method").selectOption("semantic");
+      const denseButton = name => dense.getByRole("button", { name, exact: true });
+      const denseSearch = async () => {
+        await dense.getByLabel("Search terms", { exact: true }).fill("dependency on a small group of vendors");
+        const response = page.waitForResponse(item => new URL(item.url()).pathname.endsWith("/semantic/search"));
+        await denseButton("Search passages").click();
+        const received = await response;
+        const body = await received.json();
+        assert.equal(received.status(), 200);
+        assert.equal(body.embedded_chunks, 1);
+        await visible(dense.getByText(narrative, { exact: true }));
+        return [received, body];
+      };
+      await selectDense();
+      await visible(dense.getByText("Prepare embeddings for this reviewed filing."));
+      await denseButton("Prepare local embeddings").click();
+      await visible(dense.getByText(/BAAI\/bge-small-en-v1.5.*384 dimensions/));
+      [denseResponse, semanticHit] = await denseSearch();
+      await visible(dense.getByText(/Semantic similarity .*Review the exact passage/));
+      await denseButton("Inspect passage source").click();
+      const heading = dense.getByRole("heading", { name: "Exact passage provenance" });
+      await visible(heading);
+      await dense.getByText(/Native page 1 · offsets/).click();
+      await visible(dense.locator("pre").filter({ hasText: narrative }));
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await heading.evaluate(element => element.scrollIntoView({block: "start"}));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        if (receipts) await page.screenshot({ path: resolve(receipts, "semantic-" + width + ".png") });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      assert.deepEqual(await download(denseButton("Download passage original"), ".pdf"), narrativePdf);
+      const corpus = semanticHit.corpus_id;
+      await restartBackend();
+      await page.reload();
+      await button("My cases").click();
+      await inspect("Synthetic Browser Ledger").click();
+      await button("Documents").click();
+      await docButton("Inspect Synthetic lexical narrative").click();
+      await selectDense();
+      const [, reopened] = await denseSearch();
+      assert.equal(reopened.corpus_id, corpus);
+    }
     page.once("dialog", prompt => prompt.accept());
     await docButton("Delete version").click();
     await visible(documents.getByText("Access revoked and the stored original removed."));
@@ -587,6 +637,14 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     const stale = await context.request.post(searchResponse.url().replace(/\/search$/, "/citation"), { data: { mode: "filing_inspection", version: 1,
       corpus_id: found.corpus_id, chunk_id: found.items[0].chunk_id } });
     assert.equal(stale.status(), 404);
+    if (denseResponse) {
+      const staleDense = await context.request.post(denseResponse.url().replace(/\/search$/, "/citation"), {
+        data: { mode: "filing_inspection", version: 1, corpus_id: semanticHit.corpus_id, chunk_id: semanticHit.items[0].chunk_id },
+      });
+      assert.equal(staleDense.status(), 404);
+      assert.equal(await dense.count(), 0);
+      console.log("PASS local semantic missing-model fallback, preparation, ranked citation, 390px, restart and revocation");
+    }
     console.log("PASS lexical preparation, ranking, exact citation, PDF download, no match, unknown cutoff, 390px, restart and revocation");
 
     for (const width of [390, 1440]) {

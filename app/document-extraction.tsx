@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DocumentStructurePanel } from "./document-structure";
-import { DocumentLexicalPanel } from "./document-lexical";
+import { DocumentLexicalPanel, type DocumentSearchMethod } from "./document-lexical";
 import { ApiError, request } from "./api";
 import type { components } from "./api.generated";
 
@@ -72,6 +72,7 @@ export function DocumentExtractionPanel({ route, filingVersion }: { route: strin
   const [reviewed, setReviewed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [structureRevision, setStructureRevision] = useState(0);
+  const [searchMethod, setSearchMethod] = useState<DocumentSearchMethod>("lexical");
   const job = jobs?.find(item => item.id === chosen) ?? jobs?.[0];
   const elapsed = job?.started_at && Math.max(0,
     Math.floor(((job.finished_at ? Date.parse(job.finished_at) : Date.now()) - Date.parse(job.started_at)) / 1000));
@@ -218,6 +219,6 @@ export function DocumentExtractionPanel({ route, filingVersion }: { route: strin
         onInspect={n => { setNumber(n); void inspect(n); }} onGenerated={() => setStructureRevision(value => value + 1)}/>}
     </>}
     <DocumentLexicalPanel key={(jobs?.find(item => item.active)?.id ?? "pending") + "/" + structureRevision}
-      route={route} version={filingVersion}/>
+      route={route} version={filingVersion} method={searchMethod} onMethodChange={setSearchMethod}/>
   </section>;
 }

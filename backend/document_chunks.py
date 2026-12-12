@@ -8,7 +8,7 @@ from time import monotonic
 from .chunk_splitter import JOIN, TABLE_SECTIONS, SplitterConfig, build_chunks, is_contents, resembles_grid, section_path
 from .document_storage import DocumentError
 from .document_store import SCOPE_FIELDS, conflict
-from .store_schema import VERSION
+from .store_schema import CHUNK_VERSION
 from .structure_contracts import StructureItem
 from .structure_parser import METHOD as STRUCTURE_METHOD, classify, lines
 
@@ -40,7 +40,7 @@ class DocumentChunks:
 
     def _context(self, con, args):
         original, job, binding = self.structure._context(con, *args)
-        if self.store.repository.schema_version < VERSION:
+        if self.store.repository.schema_version < CHUNK_VERSION:
             raise conflict("chunk_migration_required", "Apply the explicit SQLite v6 migration on the authorized database.")
         saved = con.execute("SELECT * FROM document_structures WHERE generation_id=?", (job["id"],)).fetchone()
         if not saved or saved["binding"] != binding or saved["method"] != STRUCTURE_METHOD:
