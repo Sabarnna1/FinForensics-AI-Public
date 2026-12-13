@@ -54,6 +54,7 @@ flowchart LR
 | Opt-in Groq financial interpretation and offline mock, with numeric evidence citations | Ollama transport and hosted documentary interpretation |
 | Local SQLite FTS5 retrieval of scope-verified documentary narrative, with optional local CPU semantic ranking on v7 | Hybrid ranking and representative retrieval evaluation |
 | Phase 2.2C signed local D2 release verification, applicability filtering and separate authority citations | Genuine admission, G-KNOW and G-LEGAL remain open. Independent rights and regulatory review is required. CARO and cash-flow authority acquisition are deferred. |
+| Phase 2.3 bounded D3 audit report readback, local source draft, exact citation checking and expiring human review | Independent material claim acceptance, durable documentary reports, hosted documentary selection and D1/D3 integration. [Phase 2.3 implementation](docs/phase-2.3-documentary-investigation.md) |
 
 ### Technology stack and design rationale
 

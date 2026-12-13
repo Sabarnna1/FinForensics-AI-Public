@@ -680,7 +680,7 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
         raise HTTPException(404, "Unknown template")
 
     # Match existing financial routes before FastAPI initializes the included document router.
-    application.include_router(document_router(documents, extractions, embedding_runtime, knowledge_factory(documents)))
+    application.include_router(document_router(documents, extractions, embedding_runtime, knowledge_factory(documents), llm_settings))
     return application
 
 

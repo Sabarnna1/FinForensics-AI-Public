@@ -2736,6 +2736,135 @@
         "title": "DocumentPage",
         "type": "object"
       },
+      "DocumentaryObservation": {
+        "properties": {
+          "attribution": {
+            "const": "auditor_report_section",
+            "default": "auditor_report_section",
+            "title": "Attribution",
+            "type": "string"
+          },
+          "domain": {
+            "const": "D3",
+            "default": "D3",
+            "title": "Domain",
+            "type": "string"
+          },
+          "evidence_status": {
+            "const": "attributable_source_observation",
+            "default": "attributable_source_observation",
+            "title": "Evidence Status",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "report_scope",
+              "opinion_passage",
+              "basis_passage",
+              "kam_opening"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "observation_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "passage": {
+            "$ref": "#/components/schemas/LexicalPassage"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordedDocumentaryReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary_label": {
+            "title": "Summary Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observation_id",
+          "kind",
+          "summary_label",
+          "passage"
+        ],
+        "title": "DocumentaryObservation",
+        "type": "object"
+      },
+      "DocumentaryProviderPreview": {
+        "properties": {
+          "candidate_ids": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "title": "Candidate Ids",
+            "type": "array"
+          },
+          "consent_required": {
+            "const": true,
+            "default": true,
+            "title": "Consent Required",
+            "type": "boolean"
+          },
+          "estimated_input_tokens": {
+            "title": "Estimated Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "packet_bytes": {
+            "title": "Packet Bytes",
+            "type": "integer"
+          },
+          "packet_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Packet Id",
+            "type": "string"
+          },
+          "provider": {
+            "const": "groq",
+            "default": "groq",
+            "title": "Provider",
+            "type": "string"
+          },
+          "sendable_budget": {
+            "title": "Sendable Budget",
+            "type": "boolean"
+          },
+          "state": {
+            "const": "provider_acceptance_pending",
+            "default": "provider_acceptance_pending",
+            "title": "State",
+            "type": "string"
+          },
+          "transmission_enabled": {
+            "const": false,
+            "default": false,
+            "title": "Transmission Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "packet_id",
+          "candidate_ids",
+          "packet_bytes",
+          "estimated_input_tokens",
+          "sendable_budget"
+        ],
+        "title": "DocumentaryProviderPreview",
+        "type": "object"
+      },
       "DocumentedAmount-Input": {
         "additionalProperties": false,
         "properties": {
@@ -4172,6 +4301,343 @@
           "version"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "InvestigationReport": {
+        "properties": {
+          "authority_status": {
+            "const": "withheld",
+            "default": "withheld",
+            "title": "Authority Status",
+            "type": "string"
+          },
+          "corpus_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Corpus Id",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/LexicalCoverage"
+          },
+          "evidence_method": {
+            "const": "audit-readback-1",
+            "default": "audit-readback-1",
+            "title": "Evidence Method",
+            "type": "string"
+          },
+          "generation": {
+            "enum": [
+              "source_only",
+              "mock"
+            ],
+            "title": "Generation",
+            "type": "string"
+          },
+          "hosted_preview": {
+            "$ref": "#/components/schemas/DocumentaryProviderPreview"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "objective": {
+            "const": "audit_report_readback",
+            "default": "audit_report_readback",
+            "title": "Objective",
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentaryObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "packet_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Packet Id",
+            "type": "string"
+          },
+          "preferred_ids": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "title": "Preferred Ids",
+            "type": "array"
+          },
+          "provider_state": {
+            "enum": [
+              "offline_source_only",
+              "mock",
+              "mock_withheld"
+            ],
+            "title": "Provider State",
+            "type": "string"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/InvestigationScope"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LexicalSource"
+          },
+          "state": {
+            "enum": [
+              "source_only_draft",
+              "insufficient_evidence"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "packet_id",
+          "corpus_id",
+          "state",
+          "scope",
+          "source",
+          "coverage",
+          "generation",
+          "provider_state",
+          "preferred_ids",
+          "observations",
+          "limitations",
+          "hosted_preview"
+        ],
+        "title": "InvestigationReport",
+        "type": "object"
+      },
+      "InvestigationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cutoff": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff"
+          },
+          "generation": {
+            "default": "source_only",
+            "enum": [
+              "source_only",
+              "mock",
+              "hosted"
+            ],
+            "title": "Generation",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "filing_inspection",
+              "current_operative",
+              "historical"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "objective": {
+            "const": "audit_report_readback",
+            "title": "Objective",
+            "type": "string"
+          },
+          "reporting_basis": {
+            "enum": [
+              "Standalone",
+              "Consolidated"
+            ],
+            "title": "Reporting Basis",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "mode",
+          "reporting_basis",
+          "objective"
+        ],
+        "title": "InvestigationRequest",
+        "type": "object"
+      },
+      "InvestigationReview": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "contrary_ids": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Contrary Ids",
+            "type": "array"
+          },
+          "decision": {
+            "enum": [
+              "reviewed",
+              "rejected",
+              "insufficient"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "packet_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Packet Id",
+            "type": "string"
+          },
+          "rationale": {
+            "enum": [
+              "source_and_qualifications_checked",
+              "scope_or_attribution_uncertain",
+              "text_incomplete",
+              "conflicting_evidence",
+              "irrelevant"
+            ],
+            "title": "Rationale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmed",
+          "packet_id",
+          "decision",
+          "rationale"
+        ],
+        "title": "InvestigationReview",
+        "type": "object"
+      },
+      "InvestigationScope": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "effective_cutoff": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Cutoff"
+          },
+          "filing_label": {
+            "title": "Filing Label",
+            "type": "string"
+          },
+          "fiscal_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal End"
+          },
+          "fiscal_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Start"
+          },
+          "issuer_name": {
+            "title": "Issuer Name",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "filing_inspection",
+              "current_operative",
+              "historical"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "registered_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered Basis"
+          },
+          "reporting_basis": {
+            "enum": [
+              "Standalone",
+              "Consolidated"
+            ],
+            "title": "Reporting Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "issuer_name",
+          "filing_label",
+          "document_type",
+          "fiscal_start",
+          "fiscal_end",
+          "registered_basis",
+          "reporting_basis",
+          "mode",
+          "effective_cutoff"
+        ],
+        "title": "InvestigationScope",
         "type": "object"
       },
       "Issue": {
@@ -6716,6 +7182,43 @@
           "revenue_growth"
         ],
         "title": "ReceivablesLead",
+        "type": "object"
+      },
+      "RecordedDocumentaryReview": {
+        "properties": {
+          "contrary_ids": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "title": "Contrary Ids",
+            "type": "array"
+          },
+          "decision": {
+            "enum": [
+              "reviewed",
+              "rejected",
+              "insufficient"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "reviewed_at": {
+            "title": "Reviewed At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "rationale",
+          "contrary_ids",
+          "reviewed_at"
+        ],
+        "title": "RecordedDocumentaryReview",
         "type": "object"
       },
       "RegisterDocument": {
@@ -10077,6 +10580,372 @@
           }
         },
         "summary": "Discard",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/investigations": {
+      "post": {
+        "operationId": "generate_investigation_api_cases__case_id__documents__series_id__investigations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Generate Investigation",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/investigations/{report_id}": {
+      "get": {
+        "operationId": "read_investigation_api_cases__case_id__documents__series_id__investigations__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Read Investigation",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/investigations/{report_id}/observations/{observation_id}/review": {
+      "post": {
+        "operationId": "review_investigation_api_cases__case_id__documents__series_id__investigations__report_id__observations__observation_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "observation_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Observation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Review Investigation",
         "tags": [
           "documents"
         ]

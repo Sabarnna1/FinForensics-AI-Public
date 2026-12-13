@@ -7,12 +7,12 @@ const workbookPaths = ["balance-sheet", "profit-loss", "cash-flow"].map(name =>
 const visible = locator => locator.waitFor({ state: "visible", timeout: 25000 });
 const briefGeneration = /\/ai-brief(?:\/regenerate)?$/;
 
-function syntheticPdf(width = 72, text = "Synthetic operating cash flow 225.60") {
+function syntheticPdf(width = 72, text = "Synthetic operating cash flow 225.60", height = 72) {
   let body = "%PDF-1.4\n";
   const rows = text.split("\n").map(line => "(" + line.replace(/[()\\]/g, "\\$&") + ") Tj T*");
-  const stream = `BT /F1 9 Tf 10 TL 5 65 Td ${rows.join("\n")} ET\n`;
+  const stream = `BT /F1 9 Tf 10 TL 5 ${height - 7} Td ${rows.join("\n")} ET\n`;
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} 72] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${stream.length} >>\nstream\n${stream}endstream`];
   const offsets = [];
   for (const [index, object] of objects.entries()) {
@@ -548,6 +548,13 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await visible(lexical.getByText("Prepare search passages for this reviewed filing.", { exact: true }));
     await searchButton("Prepare search passages").click();
     await visible(lexical.getByText(/Filing inspection only.*1 eligible passages/));
+    const investigation = documents.getByLabel("Documentary investigation", { exact: true });
+    await investigation.locator(":scope > summary").click();
+    await investigation.getByRole("button", {name: "Generate source draft"}).click();
+    await visible(investigation.getByRole("heading", {name: "Insufficient evidence"}));
+    await visible(investigation.getByText(/Regulatory context withheld · Hosted inference unavailable/));
+    assert.equal(await investigation.locator("blockquote").count(), 0);
+    await investigation.locator(":scope > summary").click();
     const terms = lexical.getByLabel("Search terms", { exact: true });
     await terms.fill("supplier concentration");
     const onSearch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/lexical/search"));
@@ -652,6 +659,64 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       console.log("PASS local semantic missing-model fallback, preparation, ranked citation, 390px, restart and revocation");
     }
     console.log("PASS lexical preparation, ranking, exact citation, PDF download, no match, unknown cutoff, 390px, restart and revocation");
+
+    const audit = syntheticPdf(720, [
+      "Independent Auditor's Report", "To the Members of Synthetic QA Issuer Limited",
+      "Report on the Audit of the Standalone Financial Statements", "Opinion",
+      "We have audited the accompanying Standalone Financial Statements of the issuer as at March 31, 2024.",
+      "Except for the stated scope limitation, the statements were fairly presented.",
+      "Basis for Qualified Opinion", "The source expressly limits the described scope to these statements.",
+      "Key Audit Matters", "We do not provide a separate opinion on these matters. <b data-audit-probe>Plain source</b>",
+    ].join("\n"), 150);
+    await stageOriginal(audit);
+    await docField("Filing series label").fill("Synthetic audit readback");
+    const auditRegistration = documents.locator("form").filter({has: button("Register PDF")});
+    await docField("Fiscal start", auditRegistration).fill("2023-04-01");
+    await docField("Fiscal end", auditRegistration).fill("2024-03-31");
+    await docField("Reporting basis", auditRegistration).selectOption("Standalone");
+    await confirmPdf("synthetic-audit-readback", "2024-07-01");
+    await visible(documents.getByText("Registered Synthetic audit readback, version 1."));
+    await docButton("Extract native text").click();
+    await visible(documents.getByText(/Completed · review required · 1 of 1 pages recorded/));
+    await documents.getByRole("checkbox", { name: "I reviewed coverage and page limitations" }).check();
+    await docButton("Activate generation").click();
+    await docButton("Generate document structure").click();
+    await visible(lexical.getByText("Prepare search passages for this reviewed filing.", { exact: true }));
+    await searchButton("Prepare search passages").click();
+    await visible(lexical.getByText(/Filing inspection only.*4 eligible passages/));
+    await investigation.locator(":scope > summary").click();
+    await investigation.getByLabel("Preparation", {exact: true}).selectOption("mock");
+    const generatedAudit = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/investigations"));
+    await investigation.getByRole("button", {name: "Generate source draft"}).click();
+    const auditResponse = await generatedAudit;
+    const auditData = await auditResponse.json();
+    assert.equal(auditResponse.status(), 200);
+    assert.equal(auditData.observations.length, 4);
+    await visible(investigation.getByText(/Mock selection · no hosted inference/));
+    await visible(investigation.getByText(/We do not provide a separate opinion/));
+    assert.equal(await investigation.locator("[data-audit-probe]").count(), 0);
+    await investigation.getByRole("button", {name: "Verify exact native page"}).nth(1).click();
+    await visible(investigation.locator("pre").filter({hasText: /Except for the stated scope limitation/}));
+    const decision = investigation.locator("article").nth(1);
+    await decision.getByText("Review this attributed passage", {exact: true}).click();
+    await decision.getByRole("checkbox", {name: /Key Audit Matters section excerpt/}).check();
+    await decision.getByRole("checkbox", {name: /I checked the cited source/}).check();
+    await decision.getByRole("button", {name: "Record passage review"}).click();
+    await visible(decision.getByText(/1 qualification links/));
+    const contraryLink = decision.getByRole("link", {name: /Key Audit Matters section excerpt/});
+    assert.equal(await contraryLink.getAttribute("href"), "#documentary-" + auditData.observations[3].observation_id);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({width, height: 900});
+      await decision.scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (receipts) await page.screenshot({path: resolve(receipts, "documentary-review-" + width + ".png")});
+    }
+    await page.setViewportSize({width: 1440, height: 900});
+    page.once("dialog", prompt => prompt.accept());
+    await docButton("Delete version").click();
+    await visible(documents.getByText("Access revoked and the stored original removed."));
+    assert.equal((await context.request.get(auditResponse.url() + "/" + auditData.report_id)).status(), 404);
+    console.log("PASS documentary insufficiency, exact quoted qualification, offline mock review and source revocation");
 
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });

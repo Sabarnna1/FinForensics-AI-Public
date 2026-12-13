@@ -20,6 +20,8 @@ from .document_contracts import (
 )
 from .document_chunks import DocumentChunks
 from .document_lexical import DocumentLexical
+from .document_investigation import DocumentInvestigation
+from .investigation_contracts import InvestigationReport, InvestigationRequest, InvestigationReview
 from .document_semantic import DocumentSemantic
 from .document_structure import DocumentStructure
 from .structure_contracts import LocationReview, StructureView
@@ -135,7 +137,7 @@ async def stage_document(store, case_id, request):
         store.storage.slots.release()
 
 
-def document_router(store, extractions, embedding_runtime, knowledge):
+def document_router(store, extractions, embedding_runtime, knowledge, provider_settings):
     router = APIRouter(prefix="/api/cases/{case_id}/documents", tags=["documents"], responses={
         code: {"model": ApiError} for code in (403, 404, 409, 422, 503)
     })
@@ -270,6 +272,24 @@ def document_router(store, extractions, embedding_runtime, knowledge):
     @router.post(lexical_path + "/citation", response_model=LexicalCitation, **lexical_options)
     def lexical_citation(case_id: str, series_id: ObjectId, selection: LexicalCitationRequest):
         return lexical.citation(case_id, series_id, selection)
+
+    investigation = DocumentInvestigation(lexical, provider_settings)
+    investigation_path = "/{series_id}/investigations"
+
+    @router.post(investigation_path, response_model=InvestigationReport, **lexical_options)
+    async def generate_investigation(case_id: str, series_id: ObjectId, selection: InvestigationRequest):
+        return await investigation.generate(case_id, series_id, selection)
+
+    @router.get(investigation_path + "/{report_id}", response_model=InvestigationReport)
+    def read_investigation(case_id: str, series_id: ObjectId, report_id: ObjectId):
+        return investigation.read(case_id, series_id, report_id)
+
+    @router.post(investigation_path + "/{report_id}/observations/{observation_id}/review",
+                 response_model=InvestigationReport, **lexical_options)
+    def review_investigation(case_id: str, series_id: ObjectId, report_id: ObjectId,
+                             observation_id: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+                             review: InvestigationReview):
+        return investigation.read(case_id, series_id, report_id, observation_id, review)
 
     semantic = DocumentSemantic(lexical, embedding_runtime)
     semantic_path = "/{series_id}/semantic"

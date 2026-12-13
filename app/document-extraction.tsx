@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DocumentStructurePanel } from "./document-structure";
+import { DocumentInvestigationPanel } from "./document-investigation";
 import { DocumentLexicalPanel, type DocumentSearchMethod } from "./document-lexical";
 import { ApiError, request } from "./api";
 import type { components } from "./api.generated";
@@ -220,5 +221,7 @@ export function DocumentExtractionPanel({ route, filingVersion }: { route: strin
     </>}
     <DocumentLexicalPanel key={(jobs?.find(item => item.active)?.id ?? "pending") + "/" + structureRevision}
       route={route} version={filingVersion} method={searchMethod} onMethodChange={setSearchMethod}/>
+    <DocumentInvestigationPanel key={"investigation/" + (jobs?.find(item => item.active)?.id ?? "pending") + "/" + structureRevision}
+      route={route} version={filingVersion} active={!!jobs?.some(item => item.active)}/>
   </section>;
 }
