@@ -34,6 +34,8 @@ The proposed standalone packet uses four frozen spans on physical page 195, and 
 
 The prior financial acceptance used two separately authorized company scopes. [Financial hosted acceptance record](phase-2.3A.1-financial-groq-acceptance.md)
 
+For issuer-level business risks and management highlights, use the distinct objectives introduced in Phase 2.3B. The auditor report objective continues to bind the reviewed standalone or consolidated basis. [Issuer business disclosure workflow](phase-2.3B-business-disclosures.md)
+
 ## API, frontend and storage
 
 The loopback-only Documents API adds three endpoints below each filing series.

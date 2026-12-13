@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .brief_budget import compact_json, estimate
 from .brief_service import contains_credentials
+from . import document_business as business
 from .document_chunks import digest, encode
 from .document_lexical import METHOD, query_expression, rank
 from .document_storage import DocumentError
@@ -183,7 +184,15 @@ class DocumentInvestigation:
             "Narrative numbers are source text. Withheld tables and regulatory interpretation are excluded.",
         ]
         evidence = []
-        if filing.document_type != "annual_report":
+        audit = request.objective == "audit_report_readback"
+        covered = []
+        if not audit:
+            ranked, reason, covered = business.candidates(items, request.objective, filing.document_type,
+                                                          deadline, MAX_OBSERVATIONS)
+            evidence = [item for item, _ in ranked]
+            limits[0] = "Only attributable passages in prepared issuer narrative are considered. Missing coverage does not establish absence."
+            limits.append("Risk categories and statement forms guide review. Issuer forecasts, events and mitigation require source review and do not establish manipulation or compliance.")
+        elif filing.document_type != "annual_report":
             reason = "Audit report readback is supported only for reviewed annual reports."
         elif not reviewed.fiscal_start or not reviewed.fiscal_end or reviewed.reporting_basis not in (request.reporting_basis, "Both"):
             reason = "The reviewed filing period or reporting basis is missing or incompatible."
@@ -195,23 +204,42 @@ class DocumentInvestigation:
         if selection.as_of is None:
             limits.append("Filing inspection only. Public availability at a historical cutoff has not been established by this request.")
         chronology = digest(encode([e.model_dump(mode="json") for e in filing.events]))
-        key = digest(encode(["audit-readback-1", METHOD, state["corpus_id"], request.model_dump(mode="json"),
+        method = "audit-readback-1" if audit else business.METHOD
+        key = digest(encode([method, METHOD, state["corpus_id"], request.model_dump(mode="json"),
                              chronology, {k: str(v) for k, v in scope.items()},
-                             [i["chunk_id"] for i in evidence]]))
+                             [i["chunk_id"] for i in evidence]] + ([] if audit else [covered, ranked])))
         observations = []
-        for item in evidence:
-            kind, label = LABELS[item["headings"][-1]["classification"]]
-            observations.append(dict(observation_id=digest(encode([key, kind, item["chunk_id"]])),
-                                     kind=kind, summary_label=label, passage=item))
+        if audit:
+            for item in evidence:
+                kind, label = LABELS[item["headings"][-1]["classification"]]
+                observations.append(dict(observation_id=digest(encode([key, kind, item["chunk_id"]])),
+                                         kind=kind, summary_label=label, passage=item))
+        else:
+            kind = "business_risk" if request.objective == business.RISK else "management_highlight"
+            for item, detail in ranked:
+                label = ", ".join(business.TAXONOMY[key][0] for key in detail["categories"])
+                observations.append(dict(observation_id=digest(encode([key, kind, item["chunk_id"]])),
+                                         kind=kind, summary_label=label, passage=item,
+                                         attribution="issuer_disclosure", business=detail))
         return dict(packet_id=key, corpus_id=state["corpus_id"], source=source, scope=scope,
                     state="source_only_draft" if observations else "insufficient_evidence",
-                    coverage=state["coverage"], observations=observations, limitations=limits)
+                    coverage=state["coverage"], observations=observations, limitations=limits,
+                    objective=request.objective, evidence_method=method, covered_sections=covered)
+
+    @staticmethod
+    def _instructions(packet):
+        return SYSTEM if packet["objective"] == "audit_report_readback" else business.SYSTEM
 
     def _preview(self, packet):
         observations = packet["observations"]
-        user = encode({"candidates": [{"id": o["observation_id"], "kind": o["kind"],
-                                        "excerpt": o["passage"]["text"]} for o in observations]})
-        budget = estimate(SYSTEM, user, self.settings, len(observations), len(observations), False, format_=FORMAT)
+        candidates = [{"id": o["observation_id"], "kind": o["kind"], "excerpt": o["passage"]["text"]} for o in observations]
+        request = {"candidates": candidates}
+        if packet["objective"] != "audit_report_readback":
+            request["objective"] = packet["objective"]
+            for entry, observation in zip(candidates, observations, strict=True):
+                entry["routing"] = observation["business"]
+        user = encode(request)
+        budget = estimate(self._instructions(packet), user, self.settings, len(observations), len(observations), False, format_=FORMAT)
         model = self.settings.status().model
         preview = dict(model=model or "unavailable", packet_id=packet["packet_id"],
                        candidate_ids=[o["observation_id"] for o in observations], packet_bytes=len(user.encode()),
@@ -229,8 +257,9 @@ class DocumentInvestigation:
         if contains_credentials(user, self.settings.api_key) or re.search(r"(?:[A-Za-z]:\\\\|/(?:Users|home)/|file://)", user):
             raise DocumentError(422, "documentary_restricted_evidence", "The documentary packet contains restricted material.")
         count = len(preview["candidate_ids"])
-        budget = estimate(SYSTEM, user, self.settings, count, count, False, format_=FORMAT)
-        body = compact_json(completion_payload(self.settings, SYSTEM, user, FORMAT))
+        instructions = self._instructions(packet)
+        budget = estimate(instructions, user, self.settings, count, count, False, format_=FORMAT)
+        body = compact_json(completion_payload(self.settings, instructions, user, FORMAT))
         body_hash = digest(body)
         identity = digest(encode(["doc-hosted-1", packet["packet_id"], body_hash, GROQ_URL, self.settings.timeout,
                                   1, self.settings.groq_tokens_per_minute, budget.model_dump(mode="json")]))
@@ -256,7 +285,7 @@ class DocumentInvestigation:
                 session.approval = approval
             return dict(approval_id=approval.id, packet_id=session.packet_id, request_id=identity,
                         body_sha256=body_hash, outbound_json=body, timeout_seconds=self.settings.timeout,
-                        expires_in_seconds=int(expires - monotonic()), budget=budget)
+                        expires_in_seconds=int(expires - monotonic()), budget=budget, purpose=packet["objective"])
         finally:
             self.slots.release()
 
@@ -343,7 +372,7 @@ class DocumentInvestigation:
                 try:
                     if not preview["sendable_budget"]:
                         raise ValueError("Evidence packet is over budget")
-                    output = await asyncio.wait_for(self.mock.generate(SYSTEM, user), timeout=MOCK_TIMEOUT)
+                    output = await asyncio.wait_for(self.mock.generate(self._instructions(packet), user), timeout=MOCK_TIMEOUT)
                     preferred = validate_mock(output.text, set(preview["candidate_ids"]))
                     provider_state = "mock"
                 except (ValueError, RecursionError, TimeoutError, BriefError):

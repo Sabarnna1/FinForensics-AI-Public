@@ -667,7 +667,9 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       "Except for the stated scope limitation, the statements were fairly presented.",
       "Basis for Qualified Opinion", "The source expressly limits the described scope to these statements.",
       "Key Audit Matters", "We do not provide a separate opinion on these matters. <b data-audit-probe>Plain source</b>",
-    ].join("\n"), 150);
+      "Risk Factors", "Our project could face delays that would interrupt deliveries to customers.",
+      "Corporate Governance", "The Company completed the launch of its strategic initiative during the year.",
+    ].join("\n"), 230);
     await stageOriginal(audit);
     await docField("Filing series label").fill("Synthetic audit readback");
     const auditRegistration = documents.locator("form").filter({has: button("Register PDF")});
@@ -683,7 +685,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await docButton("Generate document structure").click();
     await visible(lexical.getByText("Prepare search passages for this reviewed filing.", { exact: true }));
     await searchButton("Prepare search passages").click();
-    await visible(lexical.getByText(/Filing inspection only.*4 eligible passages/));
+    await visible(lexical.getByText(/Filing inspection only.*6 eligible passages/));
     await investigation.locator(":scope > summary").click();
     await investigation.getByLabel("Preparation", {exact: true}).selectOption("mock");
     const generatedAudit = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/investigations"));
@@ -712,6 +714,41 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       if (receipts) await page.screenshot({path: resolve(receipts, "documentary-review-" + width + ".png")});
     }
     await page.setViewportSize({width: 1440, height: 900});
+    const objective = investigation.getByLabel("Investigation objective", {exact: true});
+    await objective.selectOption("disclosed_business_risks");
+    await investigation.getByLabel("Preparation", {exact: true}).selectOption("source_only");
+    await investigation.getByRole("button", {name: "Generate source draft"}).click();
+    const riskHeading = investigation.getByRole("heading", {name: "Disclosed business risks source draft"});
+    await visible(riskHeading);
+    await visible(investigation.getByText("Possible future risk", {exact: true}));
+    await investigation.getByRole("button", {name: "Verify exact native page"}).click();
+    await visible(investigation.locator("pre").filter({hasText: /Our project could face delays/}));
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({width, height: 900});
+      await riskHeading.scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (receipts) await page.screenshot({path: resolve(receipts, `business-risk-${width}.png`)});
+    }
+    await objective.selectOption("management_highlights");
+    await investigation.getByRole("button", {name: "Generate source draft"}).click();
+    const highlightHeading = investigation.getByRole("heading", {name: "Management-reported highlights source draft"});
+    await visible(highlightHeading);
+    await visible(investigation.getByText("Reported development", {exact: true}));
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({width, height: 900});
+      await highlightHeading.scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (receipts) await page.screenshot({path: resolve(receipts, `business-highlights-${width}.png`)});
+    }
+    await page.reload();
+    await button("My cases").click();
+    await inspect("Synthetic Browser Ledger").click();
+    await button("Documents").click();
+    await docButton("Inspect Synthetic audit readback").click();
+    if (!(await investigation.evaluate(element => element.open))) await investigation.locator(":scope > summary").click();
+    await visible(highlightHeading);
+    assert.equal(await objective.inputValue(), "management_highlights");
+    console.log("PASS distinct issuer risk and highlight drafts, exact risk provenance and responsive readback");
     page.once("dialog", prompt => prompt.accept());
     await docButton("Delete version").click();
     await visible(documents.getByText("Access revoked and the stored original removed."));

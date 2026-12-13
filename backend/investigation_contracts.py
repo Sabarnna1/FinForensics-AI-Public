@@ -8,17 +8,23 @@ from .document_contracts import CalendarDate, ObjectId, Positive, ReviewedInput
 from .lexical_contracts import Digest, LexicalCoverage, LexicalPassage, LexicalSource
 
 
+Objective = Literal["audit_report_readback", "disclosed_business_risks", "management_highlights"]
+ReportingBasis = Literal["Standalone", "Consolidated", "Issuer"]
+
+
 class InvestigationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["filing_inspection", "current_operative", "historical"]
     version: Positive | None = None
     cutoff: CalendarDate | None = None
-    reporting_basis: Literal["Standalone", "Consolidated"]
-    objective: Literal["audit_report_readback"]
+    reporting_basis: ReportingBasis
+    objective: Objective
     generation: Literal["source_only", "mock", "hosted"] = "source_only"
 
     @model_validator(mode="after")
     def scope(self):
+        if (self.objective == "audit_report_readback") == (self.reporting_basis == "Issuer"):
+            raise ValueError("Use a reporting basis for auditor readback or issuer scope for business disclosures.")
         if self.mode == "filing_inspection" and self.version is not None and self.cutoff is None:
             return self
         if self.mode == "historical" and self.cutoff is not None and self.version is None:
@@ -49,15 +55,27 @@ class RecordedDocumentaryReview(BaseModel):
     reviewed_at: str
 
 
+class BusinessDisclosure(BaseModel):
+    categories: list[Literal["profitability", "liquidity_financing", "debt_service", "project_execution", "cost_overruns",
+                             "customer_concentration", "supply_chain", "market_competition", "regulatory_litigation",
+                             "operational", "technology_cybersecurity", "use_of_proceeds", "strategic_initiative",
+                             "reported_development"]]
+    statement_form: Literal["reported_development", "management_forecast", "reported_counterevidence", "reported_mitigation",
+                            "conditional_scenario", "mixed_or_unclear", "possible_future_risk", "historical_disclosure",
+                            "reported_adverse_event", "current_disclosure"]
+    explicit_impact: bool
+
+
 class DocumentaryObservation(BaseModel):
     observation_id: Digest
     domain: Literal["D3"] = "D3"
-    kind: Literal["report_scope", "opinion_passage", "basis_passage", "kam_opening"]
-    attribution: Literal["auditor_report_section"] = "auditor_report_section"
+    kind: Literal["report_scope", "opinion_passage", "basis_passage", "kam_opening", "business_risk", "management_highlight"]
+    attribution: Literal["auditor_report_section", "issuer_disclosure"] = "auditor_report_section"
     evidence_status: Literal["attributable_source_observation"] = "attributable_source_observation"
     summary_label: str
     passage: LexicalPassage
     review: RecordedDocumentaryReview | None = None
+    business: BusinessDisclosure | None = None
 
 
 class DocumentaryProviderPreview(BaseModel):
@@ -84,7 +102,7 @@ class DocumentaryHostedPreview(BaseModel):
     response_mode: Literal["strict_schema"] = "strict_schema"
     reasoning_effort: Literal["low"] = "low"
     maximum_attempts: Literal[1] = 1
-    purpose: Literal["audit_report_readback"] = "audit_report_readback"
+    purpose: Objective = "audit_report_readback"
     timeout_seconds: float
     expires_in_seconds: int
     budget: BriefBudget
@@ -115,7 +133,7 @@ class InvestigationScope(BaseModel):
     fiscal_start: CalendarDate | None
     fiscal_end: CalendarDate | None
     registered_basis: str | None
-    reporting_basis: Literal["Standalone", "Consolidated"]
+    reporting_basis: ReportingBasis
     mode: Literal["filing_inspection", "current_operative", "historical"]
     effective_cutoff: CalendarDate | None
 
@@ -128,8 +146,9 @@ class InvestigationReport(BaseModel):
     scope: InvestigationScope
     source: LexicalSource
     coverage: LexicalCoverage
-    objective: Literal["audit_report_readback"] = "audit_report_readback"
-    evidence_method: Literal["audit-readback-1"] = "audit-readback-1"
+    objective: Objective = "audit_report_readback"
+    evidence_method: Literal["audit-readback-1", "issuer-disclosure-1"] = "audit-readback-1"
+    covered_sections: list[str] = Field(default_factory=list)
     authority_status: Literal["withheld"] = "withheld"
     generation: Literal["source_only", "mock", "hosted"]
     provider_state: Literal["offline_source_only", "mock", "mock_withheld", "hosted", "hosted_withheld"]

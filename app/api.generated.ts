@@ -1575,6 +1575,18 @@ export interface components {
             /** Total Tokens */
             total_tokens: number | null;
         };
+        /** BusinessDisclosure */
+        BusinessDisclosure: {
+            /** Categories */
+            categories: ("profitability" | "liquidity_financing" | "debt_service" | "project_execution" | "cost_overruns" | "customer_concentration" | "supply_chain" | "market_competition" | "regulatory_litigation" | "operational" | "technology_cybersecurity" | "use_of_proceeds" | "strategic_initiative" | "reported_development")[];
+            /** Explicit Impact */
+            explicit_impact: boolean;
+            /**
+             * Statement Form
+             * @enum {string}
+             */
+            statement_form: "reported_development" | "management_forecast" | "reported_counterevidence" | "reported_mitigation" | "conditional_scenario" | "mixed_or_unclear" | "possible_future_risk" | "historical_disclosure" | "reported_adverse_event" | "current_disclosure";
+        };
         /** CaseDetail */
         CaseDetail: {
             analysis: components["schemas"]["Analysis"];
@@ -1908,9 +1920,9 @@ export interface components {
             /**
              * Purpose
              * @default audit_report_readback
-             * @constant
+             * @enum {string}
              */
-            purpose?: "audit_report_readback";
+            purpose?: "audit_report_readback" | "disclosed_business_risks" | "management_highlights";
             /**
              * Reasoning Effort
              * @default low
@@ -1933,9 +1945,10 @@ export interface components {
             /**
              * Attribution
              * @default auditor_report_section
-             * @constant
+             * @enum {string}
              */
-            attribution?: "auditor_report_section";
+            attribution?: "auditor_report_section" | "issuer_disclosure";
+            business?: components["schemas"]["BusinessDisclosure"] | null;
             /**
              * Domain
              * @default D3
@@ -1952,7 +1965,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "report_scope" | "opinion_passage" | "basis_passage" | "kam_opening";
+            kind: "report_scope" | "opinion_passage" | "basis_passage" | "kam_opening" | "business_risk" | "management_highlight";
             /** Observation Id */
             observation_id: string;
             passage: components["schemas"]["LexicalPassage"];
@@ -2437,12 +2450,14 @@ export interface components {
             /** Corpus Id */
             corpus_id: string;
             coverage: components["schemas"]["LexicalCoverage"];
+            /** Covered Sections */
+            covered_sections?: string[];
             /**
              * Evidence Method
              * @default audit-readback-1
-             * @constant
+             * @enum {string}
              */
-            evidence_method?: "audit-readback-1";
+            evidence_method?: "audit-readback-1" | "issuer-disclosure-1";
             /**
              * Generation
              * @enum {string}
@@ -2455,9 +2470,9 @@ export interface components {
             /**
              * Objective
              * @default audit_report_readback
-             * @constant
+             * @enum {string}
              */
-            objective?: "audit_report_readback";
+            objective?: "audit_report_readback" | "disclosed_business_risks" | "management_highlights";
             /** Observations */
             observations: components["schemas"]["DocumentaryObservation"][];
             /** Packet Id */
@@ -2496,14 +2511,14 @@ export interface components {
             mode: "filing_inspection" | "current_operative" | "historical";
             /**
              * Objective
-             * @constant
+             * @enum {string}
              */
-            objective: "audit_report_readback";
+            objective: "audit_report_readback" | "disclosed_business_risks" | "management_highlights";
             /**
              * Reporting Basis
              * @enum {string}
              */
-            reporting_basis: "Standalone" | "Consolidated";
+            reporting_basis: "Standalone" | "Consolidated" | "Issuer";
             /** Version */
             version?: number | null;
         };
@@ -2556,7 +2571,7 @@ export interface components {
              * Reporting Basis
              * @enum {string}
              */
-            reporting_basis: "Standalone" | "Consolidated";
+            reporting_basis: "Standalone" | "Consolidated" | "Issuer";
         };
         /**
          * Issue

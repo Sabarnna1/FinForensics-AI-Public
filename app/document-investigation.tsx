@@ -10,6 +10,20 @@ type Observation = Contract["DocumentaryObservation"];
 type Review = Contract["InvestigationReview"];
 type Scope = Contract["InvestigationRequest"];
 
+const objectives: Record<Scope["objective"], string> = {
+  audit_report_readback: "Auditor report readback",
+  disclosed_business_risks: "Disclosed business risks",
+  management_highlights: "Management-reported highlights",
+};
+
+const statementForms: Record<Contract["BusinessDisclosure"]["statement_form"], string> = {
+  reported_development: "Reported development", management_forecast: "Management forecast",
+  reported_counterevidence: "Reported counterevidence", reported_mitigation: "Reported mitigation",
+  conditional_scenario: "Conditional scenario", mixed_or_unclear: "Mixed or unclear timing",
+  possible_future_risk: "Possible future risk", historical_disclosure: "Historical disclosure",
+  reported_adverse_event: "Reported adverse event", current_disclosure: "Current disclosure",
+};
+
 const reasons: Record<Review["rationale"], string> = {
   source_and_qualifications_checked: "Source, scope and qualifications checked",
   scope_or_attribution_uncertain: "Scope or attribution uncertain",
@@ -64,6 +78,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
   const [report, setReport] = useState<Report>();
   const [hosted, setHosted] = useState<Contract["DocumentaryHostedPreview"]>();
   const [basis, setBasis] = useState<Scope["reporting_basis"]>("Standalone");
+  const [objective, setObjective] = useState<Scope["objective"]>("audit_report_readback");
   const [mode, setMode] = useState<Scope["mode"]>("filing_inspection");
   const [generation, setGeneration] = useState<Scope["generation"]>("source_only");
   const [cutoff, setCutoff] = useState("");
@@ -90,7 +105,13 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
       pending.current = controller;
       try {
         const value = await request<Report>(endpoint + "/" + id, { signal: controller.signal });
-        if (!controller.signal.aborted) setReport(value);
+        if (!controller.signal.aborted) {
+          setReport(value);
+          setObjective(value.objective ?? "audit_report_readback");
+          if (value.scope.reporting_basis !== "Issuer") setBasis(value.scope.reporting_basis);
+          setMode(value.scope.mode);
+          setCutoff(value.scope.effective_cutoff ?? "");
+        }
       } catch {
         if (!controller.signal.aborted) {
           sessionStorage.removeItem(storageKey);
@@ -151,13 +172,15 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
     });
   }
 
-  const scope: Scope = { mode, reporting_basis: basis, objective: "audit_report_readback", generation,
+  const scope: Scope = { mode, reporting_basis: objective === "audit_report_readback" ? basis : "Issuer", objective, generation,
     ...(mode === "filing_inspection" ? { version } : mode === "historical" ? { cutoff } : {}) };
+  const reportObjective = report?.objective ?? "audit_report_readback";
+  const coveredSections = report?.covered_sections ?? [];
 
   return <details className="document-review" aria-label="Documentary investigation">
     <summary>Documentary investigation</summary>
     <div className="document-card" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-      <p>Auditor report readback · Regulatory context withheld{!report?.hosted_preview.transmission_enabled && " · Hosted inference unavailable"}</p>
+      <p>{objectives[objective]} · Regulatory context withheld{!report?.hosted_preview.transmission_enabled && " · Hosted inference unavailable"}</p>
       <p>Review and activate native extraction, generate document structure, then prepare search passages in lexical mode.</p>
       <form className="document-inline" onSubmit={event => {
         event.preventDefault();
@@ -169,8 +192,11 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
           setReport(value);
         });
       }}>
-        <label>Reporting basis<select aria-label="Reporting basis" value={basis} onChange={event => { clear(); setBasis(event.target.value as Scope["reporting_basis"]); }}>
-          <option>Standalone</option><option>Consolidated</option></select></label>
+        <label>Investigation objective<select aria-label="Investigation objective" value={objective}
+          onChange={event => { clear(); setObjective(event.target.value as Scope["objective"]); }}>
+          {Object.entries(objectives).map(([id, label]) => <option value={id} key={id}>{label}</option>)}</select></label>
+        {objective === "audit_report_readback" && <label>Reporting basis<select aria-label="Reporting basis" value={basis} onChange={event => { clear(); setBasis(event.target.value as Scope["reporting_basis"]); }}>
+          <option>Standalone</option><option>Consolidated</option></select></label>}
         <label>Investigation scope<select aria-label="Investigation scope" value={mode} onChange={event => { clear(); setMode(event.target.value as Scope["mode"]); }}>
           <option value="filing_inspection">Filing inspection</option><option value="current_operative">Current operative</option>
           <option value="historical">Verified historical cutoff</option></select></label>
@@ -182,7 +208,8 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
       {busy && <p role="status">Verifying documentary evidence…</p>}
       {error && <p className="error-banner" role="alert">{error}</p>}
       {report && <>
-        <h4>{report.state === "insufficient_evidence" ? "Insufficient evidence" : "Auditor report source draft"}</h4>
+        <h4>{report.state === "insufficient_evidence" ? "Insufficient evidence" :
+          reportObjective === "audit_report_readback" ? "Auditor report source draft" : objectives[reportObjective] + " source draft"}</h4>
         <p>{report.scope.issuer_name} · {report.scope.reporting_basis} · Filing v{report.source.version} · {report.scope.fiscal_end ?? "Fiscal end unknown"}
           {report.scope.effective_cutoff ? " · Operative at " + report.scope.effective_cutoff : " · Filing inspection only"}</p>
         <p>{({ mock: "Mock selection · no hosted inference", mock_withheld: "Mock selection withheld · offline source-only fallback",
@@ -194,6 +221,8 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
           {report.hosted_outcome.cooldown_seconds != null && <> · Cooldown at response {report.hosted_outcome.cooldown_seconds}s</>}
         </p>}
         <ul>{report.limitations.map(limit => <li key={limit}>{limit}</li>)}</ul>
+        {reportObjective !== "audit_report_readback" && <p>Prepared sections in scope · {coveredSections.length ?
+          coveredSections.map(section => section.replaceAll("_", " ")).join(", ") : "Unavailable"}</p>}
         <p>Passage reviews last for this server session and expire after 20 minutes. Review supporting passages and qualifications together.</p>
         <details><summary>Hosted request preview</summary>
           <p>{report.hosted_preview.provider} · {report.hosted_preview.model} · {report.hosted_preview.candidate_ids.length} exact passages · {report.hosted_preview.estimated_input_tokens} estimated input tokens.</p>
@@ -224,7 +253,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
                 setPage(undefined);
               });
             }}>
-              <p>{report.scope.issuer_name} · {report.scope.reporting_basis} · {report.scope.fiscal_end} · Auditor report readback</p>
+              <p>{report.scope.issuer_name} · {report.scope.reporting_basis} · {report.scope.fiscal_end} · {objectives[hosted.purpose ?? reportObjective]}</p>
               <p>{hosted.provider} · {hosted.model} · {hosted.response_mode} · {hosted.reasoning_effort} reasoning</p>
               <p>{hosted.budget.estimated_input_tokens} estimated input + {hosted.budget.completion_budget} completion tokens ·
                 {" "}{hosted.maximum_attempts} attempt · {hosted.timeout_seconds}s timeout · preview valid for up to {hosted.expires_in_seconds}s</p>
@@ -242,9 +271,13 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
         {report.observations.map(observation => <article className="document-card" key={observation.observation_id}
           id={"documentary-" + observation.observation_id}>
           <h5>{observation.summary_label} · passage {observation.passage.ordinal}</h5>
-          <p>Auditor report · Physical page {observation.passage.spans[0]?.page} · {observation.review?.decision ?? "Review required"}
+          <p>{observation.business ? "Issuer disclosure" : "Auditor report"} · Physical page {observation.passage.spans[0]?.page} · {observation.review?.decision ?? "Review required"}
             {report.preferred_ids.includes(observation.observation_id) ?
               report.provider_state === "hosted" ? " · Groq-selected for attention" : " · Mock-selected for attention" : ""}</p>
+          {observation.business && <p>{statementForms[observation.business.statement_form]}
+            {observation.business.explicit_impact && " · Explicit impact wording in source"}
+            {report.preferred_ids.includes(observation.observation_id) &&
+              ` · Selection rank ${report.preferred_ids.indexOf(observation.observation_id) + 1}`}</p>}
           <blockquote style={{ whiteSpace: "pre-wrap" }}>{observation.passage.text}</blockquote>
           <details><summary>Exact citation binding</summary>
             <p>Issuer {report.source.issuer_id} · Original {report.source.original_sha256} · Generation {report.source.generation_id} · Manifest {report.source.manifest_sha256}</p>

@@ -1899,6 +1899,60 @@
         "title": "BriefUsage",
         "type": "object"
       },
+      "BusinessDisclosure": {
+        "properties": {
+          "categories": {
+            "items": {
+              "enum": [
+                "profitability",
+                "liquidity_financing",
+                "debt_service",
+                "project_execution",
+                "cost_overruns",
+                "customer_concentration",
+                "supply_chain",
+                "market_competition",
+                "regulatory_litigation",
+                "operational",
+                "technology_cybersecurity",
+                "use_of_proceeds",
+                "strategic_initiative",
+                "reported_development"
+              ],
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "explicit_impact": {
+            "title": "Explicit Impact",
+            "type": "boolean"
+          },
+          "statement_form": {
+            "enum": [
+              "reported_development",
+              "management_forecast",
+              "reported_counterevidence",
+              "reported_mitigation",
+              "conditional_scenario",
+              "mixed_or_unclear",
+              "possible_future_risk",
+              "historical_disclosure",
+              "reported_adverse_event",
+              "current_disclosure"
+            ],
+            "title": "Statement Form",
+            "type": "string"
+          }
+        },
+        "required": [
+          "categories",
+          "statement_form",
+          "explicit_impact"
+        ],
+        "title": "BusinessDisclosure",
+        "type": "object"
+      },
       "CaseDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2886,8 +2940,12 @@
             "type": "string"
           },
           "purpose": {
-            "const": "audit_report_readback",
             "default": "audit_report_readback",
+            "enum": [
+              "audit_report_readback",
+              "disclosed_business_risks",
+              "management_highlights"
+            ],
             "title": "Purpose",
             "type": "string"
           },
@@ -2929,10 +2987,23 @@
       "DocumentaryObservation": {
         "properties": {
           "attribution": {
-            "const": "auditor_report_section",
             "default": "auditor_report_section",
+            "enum": [
+              "auditor_report_section",
+              "issuer_disclosure"
+            ],
             "title": "Attribution",
             "type": "string"
+          },
+          "business": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusinessDisclosure"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "domain": {
             "const": "D3",
@@ -2951,7 +3022,9 @@
               "report_scope",
               "opinion_passage",
               "basis_passage",
-              "kam_opening"
+              "kam_opening",
+              "business_risk",
+              "management_highlight"
             ],
             "title": "Kind",
             "type": "string"
@@ -4508,9 +4581,19 @@
           "coverage": {
             "$ref": "#/components/schemas/LexicalCoverage"
           },
+          "covered_sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Covered Sections",
+            "type": "array"
+          },
           "evidence_method": {
-            "const": "audit-readback-1",
             "default": "audit-readback-1",
+            "enum": [
+              "audit-readback-1",
+              "issuer-disclosure-1"
+            ],
             "title": "Evidence Method",
             "type": "string"
           },
@@ -4544,8 +4627,12 @@
             "type": "array"
           },
           "objective": {
-            "const": "audit_report_readback",
             "default": "audit_report_readback",
+            "enum": [
+              "audit_report_readback",
+              "disclosed_business_risks",
+              "management_highlights"
+            ],
             "title": "Objective",
             "type": "string"
           },
@@ -4658,14 +4745,19 @@
             "type": "string"
           },
           "objective": {
-            "const": "audit_report_readback",
+            "enum": [
+              "audit_report_readback",
+              "disclosed_business_risks",
+              "management_highlights"
+            ],
             "title": "Objective",
             "type": "string"
           },
           "reporting_basis": {
             "enum": [
               "Standalone",
-              "Consolidated"
+              "Consolidated",
+              "Issuer"
             ],
             "title": "Reporting Basis",
             "type": "string"
@@ -4821,7 +4913,8 @@
           "reporting_basis": {
             "enum": [
               "Standalone",
-              "Consolidated"
+              "Consolidated",
+              "Issuer"
             ],
             "title": "Reporting Basis",
             "type": "string"

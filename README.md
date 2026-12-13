@@ -31,6 +31,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Optional semantic document search | On a local v7 database, a pinned CPU model ranks the same reviewed narrative by similarity. Lexical search remains the default on the saved v7 database. [Offline setup and acceptance](docs/phase-2.2B-semantic-retrieval.md) |
 | Authoritative knowledge | Phase 2.2C is complete for knowledge infrastructure. The D2 panel lists official source links and can search independently signed releases. Zero genuine editions are admitted. Scoped lexical issuer search remains the competition fallback while independent rights and applicability reviews are pending. [D2 admission and fallback](docs/phase-2.2C-authoritative-knowledge.md) |
 | Documentary investigation | Review annual-report auditor passages, linked qualifications and exact citations in a source draft. Mock selection is optional. Documentary Groq transport is off by default and requires exact packet consent in a controlled acceptance environment. Regulatory interpretation remains withheld. [Documentary workflow](docs/phase-2.3A.2-documentary-groq.md) |
+| Business disclosures | Review issuer-disclosed business risks and management-reported highlights as separate objectives. See possible risks, reported events, forecasts and qualifiers in their exact source context. [Business disclosure workflow](docs/phase-2.3B-business-disclosures.md) |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture
