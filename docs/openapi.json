@@ -2736,6 +2736,196 @@
         "title": "DocumentPage",
         "type": "object"
       },
+      "DocumentaryConsent": {
+        "additionalProperties": false,
+        "properties": {
+          "account_limits_verified": {
+            "const": true,
+            "title": "Account Limits Verified",
+            "type": "boolean"
+          },
+          "approval_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Approval Id",
+            "type": "string"
+          },
+          "body_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Body Sha256",
+            "type": "string"
+          },
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "data_use_and_retention_acknowledged": {
+            "const": true,
+            "title": "Data Use And Retention Acknowledged",
+            "type": "boolean"
+          },
+          "request_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "source_use_permitted": {
+            "const": true,
+            "title": "Source Use Permitted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmed",
+          "approval_id",
+          "request_id",
+          "body_sha256",
+          "source_use_permitted",
+          "data_use_and_retention_acknowledged",
+          "account_limits_verified"
+        ],
+        "title": "DocumentaryConsent",
+        "type": "object"
+      },
+      "DocumentaryHostedOutcome": {
+        "properties": {
+          "body_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Body Sha256",
+            "type": "string"
+          },
+          "cooldown_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooldown Seconds"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "request_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "body_sha256"
+        ],
+        "title": "DocumentaryHostedOutcome",
+        "type": "object"
+      },
+      "DocumentaryHostedPreview": {
+        "properties": {
+          "approval_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Approval Id",
+            "type": "string"
+          },
+          "body_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Body Sha256",
+            "type": "string"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/BriefBudget"
+          },
+          "expires_in_seconds": {
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "maximum_attempts": {
+            "const": 1,
+            "default": 1,
+            "title": "Maximum Attempts",
+            "type": "integer"
+          },
+          "model": {
+            "const": "openai/gpt-oss-20b",
+            "default": "openai/gpt-oss-20b",
+            "title": "Model",
+            "type": "string"
+          },
+          "outbound_json": {
+            "title": "Outbound Json",
+            "type": "string"
+          },
+          "packet_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Packet Id",
+            "type": "string"
+          },
+          "provider": {
+            "const": "groq",
+            "default": "groq",
+            "title": "Provider",
+            "type": "string"
+          },
+          "purpose": {
+            "const": "audit_report_readback",
+            "default": "audit_report_readback",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "const": "low",
+            "default": "low",
+            "title": "Reasoning Effort",
+            "type": "string"
+          },
+          "request_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "response_mode": {
+            "const": "strict_schema",
+            "default": "strict_schema",
+            "title": "Response Mode",
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "title": "Timeout Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "approval_id",
+          "packet_id",
+          "request_id",
+          "body_sha256",
+          "outbound_json",
+          "timeout_seconds",
+          "expires_in_seconds",
+          "budget"
+        ],
+        "title": "DocumentaryHostedPreview",
+        "type": "object"
+      },
       "DocumentaryObservation": {
         "properties": {
           "attribution": {
@@ -2848,7 +3038,6 @@
             "type": "string"
           },
           "transmission_enabled": {
-            "const": false,
             "default": false,
             "title": "Transmission Enabled",
             "type": "boolean"
@@ -4328,10 +4517,21 @@
           "generation": {
             "enum": [
               "source_only",
-              "mock"
+              "mock",
+              "hosted"
             ],
             "title": "Generation",
             "type": "string"
+          },
+          "hosted_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentaryHostedOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "hosted_preview": {
             "$ref": "#/components/schemas/DocumentaryProviderPreview"
@@ -4373,7 +4573,9 @@
             "enum": [
               "offline_source_only",
               "mock",
-              "mock_withheld"
+              "mock_withheld",
+              "hosted",
+              "hosted_withheld"
             ],
             "title": "Provider State",
             "type": "string"
@@ -10804,6 +11006,260 @@
           }
         },
         "summary": "Read Investigation",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/investigations/{report_id}/hosted": {
+      "post": {
+        "operationId": "generate_documentary_hosted_api_cases__case_id__documents__series_id__investigations__report_id__hosted_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentaryConsent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Generate Documentary Hosted",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/investigations/{report_id}/hosted/preview": {
+      "post": {
+        "operationId": "prepare_documentary_hosted_api_cases__case_id__documents__series_id__investigations__report_id__hosted_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentaryHostedPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Prepare Documentary Hosted",
         "tags": [
           "documents"
         ]

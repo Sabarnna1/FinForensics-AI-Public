@@ -3,7 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .document_contracts import CalendarDate, Positive, ReviewedInput
+from .brief_contracts import BriefBudget, BriefUsage
+from .document_contracts import CalendarDate, ObjectId, Positive, ReviewedInput
 from .lexical_contracts import Digest, LexicalCoverage, LexicalPassage, LexicalSource
 
 
@@ -64,12 +65,46 @@ class DocumentaryProviderPreview(BaseModel):
     model: str
     state: Literal["provider_acceptance_pending"] = "provider_acceptance_pending"
     consent_required: Literal[True] = True
-    transmission_enabled: Literal[False] = False
+    transmission_enabled: bool = False
     packet_id: Digest
     candidate_ids: list[Digest]
     packet_bytes: int
     estimated_input_tokens: int
     sendable_budget: bool
+
+
+class DocumentaryHostedPreview(BaseModel):
+    approval_id: ObjectId
+    packet_id: Digest
+    request_id: Digest
+    body_sha256: Digest
+    outbound_json: str
+    provider: Literal["groq"] = "groq"
+    model: Literal["openai/gpt-oss-20b"] = "openai/gpt-oss-20b"
+    response_mode: Literal["strict_schema"] = "strict_schema"
+    reasoning_effort: Literal["low"] = "low"
+    maximum_attempts: Literal[1] = 1
+    purpose: Literal["audit_report_readback"] = "audit_report_readback"
+    timeout_seconds: float
+    expires_in_seconds: int
+    budget: BriefBudget
+
+
+class DocumentaryConsent(ReviewedInput):
+    approval_id: ObjectId
+    request_id: Digest
+    body_sha256: Digest
+    source_use_permitted: Literal[True]
+    data_use_and_retention_acknowledged: Literal[True]
+    account_limits_verified: Literal[True]
+
+
+class DocumentaryHostedOutcome(BaseModel):
+    request_id: Digest
+    body_sha256: Digest
+    usage: BriefUsage | None = None
+    error_code: str | None = None
+    cooldown_seconds: int | None = None
 
 
 class InvestigationScope(BaseModel):
@@ -96,9 +131,10 @@ class InvestigationReport(BaseModel):
     objective: Literal["audit_report_readback"] = "audit_report_readback"
     evidence_method: Literal["audit-readback-1"] = "audit-readback-1"
     authority_status: Literal["withheld"] = "withheld"
-    generation: Literal["source_only", "mock"]
-    provider_state: Literal["offline_source_only", "mock", "mock_withheld"]
+    generation: Literal["source_only", "mock", "hosted"]
+    provider_state: Literal["offline_source_only", "mock", "mock_withheld", "hosted", "hosted_withheld"]
     preferred_ids: list[Digest]
     observations: list[DocumentaryObservation]
     limitations: list[str]
     hosted_preview: DocumentaryProviderPreview
+    hosted_outcome: DocumentaryHostedOutcome | None = None

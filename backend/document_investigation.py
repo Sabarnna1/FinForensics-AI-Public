@@ -12,13 +12,14 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from .brief_budget import estimate
+from .brief_budget import compact_json, estimate
+from .brief_service import contains_credentials
 from .document_chunks import digest, encode
 from .document_lexical import METHOD, query_expression, rank
 from .document_storage import DocumentError
 from .document_store import conflict, missing
 from .lexical_contracts import Digest, LexicalSelection
-from .providers import BriefError, ProviderResult, strict_format
+from .providers import GROQ_URL, BriefError, GroqProvider, ProviderResult, completion_payload, strict_format, wire_schema
 
 MAX_OBSERVATIONS = 10
 MAX_SESSIONS = 32
@@ -42,7 +43,7 @@ class Selection(BaseModel):
     selected_ids: list[Digest] = Field(max_length=MAX_OBSERVATIONS)
 
 
-FORMAT = strict_format("documentary_source_selection", Selection.model_json_schema())
+FORMAT = strict_format("documentary_source_selection", wire_schema())
 
 
 class DocumentaryMock:
@@ -117,6 +118,14 @@ def validate_mock(text, candidate_ids):
     return chosen
 
 
+@dataclass(frozen=True)
+class Approval:
+    id: str
+    request_id: str
+    body_sha256: str
+    expires: float
+
+
 @dataclass
 class Session:
     case: str
@@ -127,12 +136,21 @@ class Session:
     provider_state: str
     preferred_ids: list[str]
     reviews: dict = field(default_factory=dict)
+    approval: Approval | None = None
+    hosted_outcome: dict | None = None
 
 
 class DocumentInvestigation:
-    def __init__(self, lexical, settings):
+    def __init__(self, lexical, briefs, *, hosted_enabled=False, hosted_provider=None):
         self.lexical = lexical
-        self.settings = replace(settings, provider="groq")
+        self.briefs = briefs
+        settings = briefs.settings
+        self.settings = replace(settings, provider="groq", retries=0, input_tokens=min(settings.input_tokens, 5500),
+                                output_tokens=min(settings.output_tokens, 1500),
+                                groq_request_tokens=min(settings.groq_request_tokens, 7000))
+        self.hosted_enabled = hosted_enabled and settings.provider == "groq" and self.settings.status().configured and (
+            settings.model == "openai/gpt-oss-20b" and settings.response_mode == "strict_schema")
+        self.hosted_provider = hosted_provider or GroqProvider(self.settings)
         self.mock = DocumentaryMock()
         self.sessions = OrderedDict()
         self.lock = Lock()
@@ -198,8 +216,103 @@ class DocumentInvestigation:
         preview = dict(model=model or "unavailable", packet_id=packet["packet_id"],
                        candidate_ids=[o["observation_id"] for o in observations], packet_bytes=len(user.encode()),
                        estimated_input_tokens=budget.estimated_input_tokens,
-                       sendable_budget=bool(observations and model and budget.sendable))
+                       sendable_budget=bool(observations and model and budget.sendable),
+                       transmission_enabled=self.hosted_enabled)
         return user, preview
+
+    def _outbound(self, packet):
+        if not self.hosted_enabled:
+            raise DocumentError(403, "documentary_hosted_unavailable", "Documentary hosted transport is disabled or its configuration is unsupported.")
+        user, preview = self._preview(packet)
+        if not preview["sendable_budget"]:
+            raise DocumentError(422, "documentary_hosted_budget", "The complete documentary evidence packet does not fit the configured budget.")
+        if contains_credentials(user, self.settings.api_key) or re.search(r"(?:[A-Za-z]:\\\\|/(?:Users|home)/|file://)", user):
+            raise DocumentError(422, "documentary_restricted_evidence", "The documentary packet contains restricted material.")
+        count = len(preview["candidate_ids"])
+        budget = estimate(SYSTEM, user, self.settings, count, count, False, format_=FORMAT)
+        body = compact_json(completion_payload(self.settings, SYSTEM, user, FORMAT))
+        body_hash = digest(body)
+        identity = digest(encode(["doc-hosted-1", packet["packet_id"], body_hash, GROQ_URL, self.settings.timeout,
+                                  1, self.settings.groq_tokens_per_minute, budget.model_dump(mode="json")]))
+        return body, body_hash, identity, budget
+
+    def _verified(self, session):
+        packet = self._packet(session.case, session.series, session.request, monotonic() + TIME_LIMIT)
+        if packet["packet_id"] != session.packet_id:
+            raise self._stale()
+        return packet
+
+    def prepare_hosted(self, case, series, report_id):
+        self._acquire()
+        try:
+            session = self._session(case, series, report_id)
+            packet = self._verified(session)
+            body, body_hash, identity, budget = self._outbound(packet)
+            with self.lock:
+                if self.sessions.get(report_id) is not session or session.deadline <= monotonic():
+                    raise missing()
+                expires = min(session.deadline, monotonic() + 300)
+                approval = Approval(uuid4().hex, identity, body_hash, expires)
+                session.approval = approval
+            return dict(approval_id=approval.id, packet_id=session.packet_id, request_id=identity,
+                        body_sha256=body_hash, outbound_json=body, timeout_seconds=self.settings.timeout,
+                        expires_in_seconds=int(expires - monotonic()), budget=budget)
+        finally:
+            self.slots.release()
+
+    async def generate_hosted(self, case, series, report_id, consent):
+        self._acquire()
+        try:
+            session = self._session(case, series, report_id)
+            with self.lock:
+                approval = session.approval
+                if (self.sessions.get(report_id) is not session or approval is None or approval.expires <= monotonic()
+                        or (approval.id, approval.request_id, approval.body_sha256) !=
+                           (consent.approval_id, consent.request_id, consent.body_sha256)):
+                    raise conflict("documentary_approval_invalid", "Prepare a fresh preview and approve this exact request.")
+                session.approval = None
+
+            async def prepare():
+                initial = await run_in_threadpool(self._verified, session)
+                body, body_hash, identity, budget = self._outbound(initial)
+                with self.lock:
+                    if (self.sessions.get(report_id) is not session or approval.expires <= monotonic()
+                            or (identity, body_hash) != (approval.request_id, approval.body_sha256)):
+                        raise self._stale()
+                return budget, body.encode("utf-8"), self.hosted_provider
+
+            outcome = dict(request_id=approval.request_id, body_sha256=approval.body_sha256)
+            result = None
+            try:
+                result = await self.briefs.complete_documentary(prepare)
+                outcome["usage"] = result.usage
+            except BriefError as error:
+                outcome.update(error_code=error.code, cooldown_seconds=error.retry_after,
+                               usage=error.diagnostic.usage if error.diagnostic else None)
+            packet = await run_in_threadpool(self._verified, session)
+            _, body_hash, identity, _ = self._outbound(packet)
+            if (identity, body_hash) != (approval.request_id, approval.body_sha256):
+                raise self._stale()
+            preferred = []
+            if result is not None:
+                try:
+                    preferred = validate_mock(result.text, {o["observation_id"] for o in packet["observations"]})
+                except (ValueError, RecursionError):
+                    outcome["error_code"] = "documentary_invalid_selection"
+            state = "hosted_withheld" if outcome.get("error_code") else "hosted"
+            _, preview = self._preview(packet)
+            with self.lock:
+                if self.sessions.get(report_id) is not session or approval.expires <= monotonic():
+                    raise missing()
+                draft_id = uuid4().hex
+                reviews = session.reviews.copy()
+                while len(self.sessions) >= MAX_SESSIONS:
+                    self.sessions.popitem(last=False)
+                self.sessions[draft_id] = Session(case, series, session.request, session.packet_id, session.deadline,
+                                                  state, preferred, reviews=reviews, hosted_outcome=outcome)
+            return self._render(packet, draft_id, state, preferred, reviews, preview, outcome)
+        finally:
+            self.slots.release()
 
     @staticmethod
     def _stale():
@@ -270,13 +383,15 @@ class DocumentInvestigation:
                                                             contrary_ids=review.contrary_ids,
                                                             reviewed_at=datetime.now(timezone.utc).isoformat())
                 reviews = session.reviews.copy()
-            return self._render(packet, report_id, session.provider_state, session.preferred_ids, reviews, preview)
+            return self._render(packet, report_id, session.provider_state, session.preferred_ids, reviews, preview,
+                                session.hosted_outcome)
         finally:
             self.slots.release()
 
     @staticmethod
-    def _render(packet, report_id, provider_state, preferred, reviews, preview):
+    def _render(packet, report_id, provider_state, preferred, reviews, preview, outcome=None):
         for observation in packet["observations"]:
             observation["review"] = reviews.get(observation["observation_id"])
         return dict(packet, report_id=report_id, provider_state=provider_state, preferred_ids=preferred,
-                    generation="mock" if provider_state == "mock" else "source_only", hosted_preview=preview)
+                    generation=provider_state if provider_state in {"mock", "hosted"} else "source_only",
+                    hosted_preview=preview, hosted_outcome=outcome)

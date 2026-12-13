@@ -344,12 +344,13 @@ class GroqProvider:
         settings = self.settings
         async with httpx.AsyncClient(timeout=settings.timeout, trust_env=False, transport=self.transport,
                                     follow_redirects=False, headers={"Authorization": f"Bearer {settings.api_key}"}) as client:
-            for attempt in range(settings.retries + 1):
+            retries = 0 if isinstance(payload, bytes) else settings.retries
+            for attempt in range(retries + 1):
                 try:
                     async with asyncio.timeout(settings.timeout):
                         return await self._request(client, payload)
                 except (httpx.ConnectError, httpx.ConnectTimeout):
-                    if attempt == settings.retries:
+                    if attempt == retries:
                         raise BriefError(503, "provider_unreachable", "Could not connect to Groq.",
                                          diagnostic=BriefDiagnostics(kind="provider_unreachable", stage="provider_transport",
                                                                      rule="connection_failed")) from None
@@ -364,7 +365,9 @@ class GroqProvider:
                                                                  rule="communication_failed")) from None
 
     async def _request(self, client, payload):
-        async with client.stream("POST", GROQ_URL, json=payload) as response:
+        exact = isinstance(payload, bytes)
+        body_args = {"content": payload, "headers": {"Content-Type": "application/json"}} if exact else {"json": payload}
+        async with client.stream("POST", GROQ_URL, **body_args) as response:
             quota = provider_quota(response.headers)
             status = response.status_code
             if response.status_code == 429:
@@ -432,6 +435,12 @@ class GroqProvider:
             exc.diagnostic.upstream_status = status
             raise
         result.upstream_status = status
+        if exact:
+            envelope = json.loads(body)
+            if envelope.get("model") != self.settings.model or len(envelope["choices"]) != 1:
+                raise BriefError(502, "provider_identity_mismatch", "Groq returned a different model or choice count.",
+                                 diagnostic=BriefDiagnostics(kind="invalid_envelope", stage="provider_envelope",
+                                                             upstream_status=status, quota=quota, usage=result.usage))
         return result
 
 

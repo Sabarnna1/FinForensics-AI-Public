@@ -223,6 +223,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents/{series_id}/investigations/{report_id}/hosted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Documentary Hosted */
+        post: operations["generate_documentary_hosted_api_cases__case_id__documents__series_id__investigations__report_id__hosted_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/investigations/{report_id}/hosted/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Documentary Hosted */
+        post: operations["prepare_documentary_hosted_api_cases__case_id__documents__series_id__investigations__report_id__hosted_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/documents/{series_id}/investigations/{report_id}/observations/{observation_id}/review": {
         parameters: {
             query?: never;
@@ -1799,6 +1833,101 @@ export interface components {
             /** Next After */
             next_after: string | null;
         };
+        /** DocumentaryConsent */
+        DocumentaryConsent: {
+            /**
+             * Account Limits Verified
+             * @constant
+             */
+            account_limits_verified: true;
+            /** Approval Id */
+            approval_id: string;
+            /** Body Sha256 */
+            body_sha256: string;
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /**
+             * Data Use And Retention Acknowledged
+             * @constant
+             */
+            data_use_and_retention_acknowledged: true;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Source Use Permitted
+             * @constant
+             */
+            source_use_permitted: true;
+        };
+        /** DocumentaryHostedOutcome */
+        DocumentaryHostedOutcome: {
+            /** Body Sha256 */
+            body_sha256: string;
+            /** Cooldown Seconds */
+            cooldown_seconds?: number | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Request Id */
+            request_id: string;
+            usage?: components["schemas"]["BriefUsage"] | null;
+        };
+        /** DocumentaryHostedPreview */
+        DocumentaryHostedPreview: {
+            /** Approval Id */
+            approval_id: string;
+            /** Body Sha256 */
+            body_sha256: string;
+            budget: components["schemas"]["BriefBudget"];
+            /** Expires In Seconds */
+            expires_in_seconds: number;
+            /**
+             * Maximum Attempts
+             * @default 1
+             * @constant
+             */
+            maximum_attempts?: 1;
+            /**
+             * Model
+             * @default openai/gpt-oss-20b
+             * @constant
+             */
+            model?: "openai/gpt-oss-20b";
+            /** Outbound Json */
+            outbound_json: string;
+            /** Packet Id */
+            packet_id: string;
+            /**
+             * Provider
+             * @default groq
+             * @constant
+             */
+            provider?: "groq";
+            /**
+             * Purpose
+             * @default audit_report_readback
+             * @constant
+             */
+            purpose?: "audit_report_readback";
+            /**
+             * Reasoning Effort
+             * @default low
+             * @constant
+             */
+            reasoning_effort?: "low";
+            /** Request Id */
+            request_id: string;
+            /**
+             * Response Mode
+             * @default strict_schema
+             * @constant
+             */
+            response_mode?: "strict_schema";
+            /** Timeout Seconds */
+            timeout_seconds: number;
+        };
         /** DocumentaryObservation */
         DocumentaryObservation: {
             /**
@@ -1866,9 +1995,8 @@ export interface components {
             /**
              * Transmission Enabled
              * @default false
-             * @constant
              */
-            transmission_enabled?: false;
+            transmission_enabled?: boolean;
         };
         /** DocumentedAmount */
         "DocumentedAmount-Input": {
@@ -2319,7 +2447,8 @@ export interface components {
              * Generation
              * @enum {string}
              */
-            generation: "source_only" | "mock";
+            generation: "source_only" | "mock" | "hosted";
+            hosted_outcome?: components["schemas"]["DocumentaryHostedOutcome"] | null;
             hosted_preview: components["schemas"]["DocumentaryProviderPreview"];
             /** Limitations */
             limitations: string[];
@@ -2339,7 +2468,7 @@ export interface components {
              * Provider State
              * @enum {string}
              */
-            provider_state: "offline_source_only" | "mock" | "mock_withheld";
+            provider_state: "offline_source_only" | "mock" | "mock_withheld" | "hosted" | "hosted_withheld";
             /** Report Id */
             report_id?: string | null;
             scope: components["schemas"]["InvestigationScope"];
@@ -4915,6 +5044,184 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    generate_documentary_hosted_api_cases__case_id__documents__series_id__investigations__report_id__hosted_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentaryConsent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestigationReport"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    prepare_documentary_hosted_api_cases__case_id__documents__series_id__investigations__report_id__hosted_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentaryHostedPreview"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

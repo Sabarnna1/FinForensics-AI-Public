@@ -262,6 +262,34 @@ class BriefService:
             started, _ = self.reservations[-1]
             self.reservations[-1] = (started, actual)
 
+    async def _invoke(self, hosted, budget, response_mode, call):
+        if hosted:
+            self._admit_tokens(budget.estimated_total_tokens)
+        try:
+            result = await call()
+        except BriefError as exc:
+            if exc.status == 429 and exc.retry_after:
+                self.retry_at = monotonic() + exc.retry_after
+            diagnostic = exc.diagnostic or BriefDiagnostics(kind=exc.code)
+            if hosted:
+                self._record_provider_result(diagnostic.quota, diagnostic.usage)
+            exc.diagnostic = diagnostic.model_copy(update={"budget": budget, "cooldown_seconds": exc.retry_after,
+                                                           "response_mode": response_mode})
+            raise
+        if hosted:
+            self._record_provider_result(result.quota, result.usage)
+        return result
+
+    async def complete_documentary(self, prepare):
+        if self.lock.locked():
+            raise BriefError(409, "generation_in_progress", "A provider request is already being generated.")
+        async with self.lock:
+            delay = ceil(self.retry_at - monotonic())
+            if delay > 0:
+                raise BriefError(429, "local_cooldown", "The shared provider cooldown is active.", delay)
+            budget, body, provider = await prepare()
+            return await self._invoke(True, budget, "strict_schema", lambda: provider.complete(body))
+
     async def generate(self, consent, load_evidence, *, plan=None):
         status = self.settings.status()
         if not status.configured or self.provider is None:
@@ -290,22 +318,9 @@ class BriefService:
                                  diagnostic=BriefDiagnostics(kind="local_request_budget", budget=plan.budget))
             if not plan.registry.candidates:
                 raise BriefError(422, "no_eligible_candidates", "No supported finding candidates are available in this scope.")
-            if status.hosted:
-                self._admit_tokens(plan.budget.estimated_total_tokens)
             started = monotonic()
-            try:
-                result = await self.provider.generate(SYSTEM_PROMPT, user)
-            except BriefError as exc:
-                if exc.status == 429 and exc.retry_after:
-                    self.retry_at = monotonic() + exc.retry_after
-                diagnostic = exc.diagnostic or BriefDiagnostics(kind=exc.code)
-                if status.hosted:
-                    self._record_provider_result(diagnostic.quota, diagnostic.usage)
-                exc.diagnostic = diagnostic.model_copy(update={"budget": plan.budget, "cooldown_seconds": exc.retry_after,
-                                                               "response_mode": status.response_mode})
-                raise
-            if status.hosted:
-                self._record_provider_result(result.quota, result.usage)
+            result = await self._invoke(status.hosted, plan.budget, status.response_mode,
+                                        lambda: self.provider.generate(SYSTEM_PROMPT, user))
             try:
                 if key and isinstance(result.text, str) and key in result.text:
                     raise invalid_output("unsafe_response", stage="response_safety", rule="credential_in_response")

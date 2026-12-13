@@ -21,7 +21,9 @@ from .document_contracts import (
 from .document_chunks import DocumentChunks
 from .document_lexical import DocumentLexical
 from .document_investigation import DocumentInvestigation
-from .investigation_contracts import InvestigationReport, InvestigationRequest, InvestigationReview
+from .investigation_contracts import (
+    DocumentaryConsent, DocumentaryHostedPreview, InvestigationReport, InvestigationRequest, InvestigationReview,
+)
 from .document_semantic import DocumentSemantic
 from .document_structure import DocumentStructure
 from .structure_contracts import LocationReview, StructureView
@@ -137,7 +139,7 @@ async def stage_document(store, case_id, request):
         store.storage.slots.release()
 
 
-def document_router(store, extractions, embedding_runtime, knowledge, provider_settings):
+def document_router(store, extractions, embedding_runtime, knowledge, briefs, *, hosted_enabled, hosted_provider):
     router = APIRouter(prefix="/api/cases/{case_id}/documents", tags=["documents"], responses={
         code: {"model": ApiError} for code in (403, 404, 409, 422, 503)
     })
@@ -273,7 +275,7 @@ def document_router(store, extractions, embedding_runtime, knowledge, provider_s
     def lexical_citation(case_id: str, series_id: ObjectId, selection: LexicalCitationRequest):
         return lexical.citation(case_id, series_id, selection)
 
-    investigation = DocumentInvestigation(lexical, provider_settings)
+    investigation = DocumentInvestigation(lexical, briefs, hosted_enabled=hosted_enabled, hosted_provider=hosted_provider)
     investigation_path = "/{series_id}/investigations"
 
     @router.post(investigation_path, response_model=InvestigationReport, **lexical_options)
@@ -283,6 +285,19 @@ def document_router(store, extractions, embedding_runtime, knowledge, provider_s
     @router.get(investigation_path + "/{report_id}", response_model=InvestigationReport)
     def read_investigation(case_id: str, series_id: ObjectId, report_id: ObjectId):
         return investigation.read(case_id, series_id, report_id)
+
+    hosted_options = {**lexical_options, "responses": {**lexical_options["responses"],
+                      **{status: {"model": ApiError} for status in (403, 404, 409, 422)}}}
+
+    @router.post(investigation_path + "/{report_id}/hosted/preview",
+                 response_model=DocumentaryHostedPreview, **hosted_options)
+    def prepare_documentary_hosted(case_id: str, series_id: ObjectId, report_id: ObjectId):
+        return investigation.prepare_hosted(case_id, series_id, report_id)
+
+    @router.post(investigation_path + "/{report_id}/hosted", response_model=InvestigationReport, **hosted_options)
+    async def generate_documentary_hosted(case_id: str, series_id: ObjectId, report_id: ObjectId,
+                                          consent: DocumentaryConsent):
+        return await investigation.generate_hosted(case_id, series_id, report_id, consent)
 
     @router.post(investigation_path + "/{report_id}/observations/{observation_id}/review",
                  response_model=InvestigationReport, **lexical_options)

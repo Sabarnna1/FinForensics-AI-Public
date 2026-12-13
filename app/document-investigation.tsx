@@ -62,6 +62,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
   const endpoint = series + "/investigations";
   const storageKey = "document-investigation:" + route;
   const [report, setReport] = useState<Report>();
+  const [hosted, setHosted] = useState<Contract["DocumentaryHostedPreview"]>();
   const [basis, setBasis] = useState<Scope["reporting_basis"]>("Standalone");
   const [mode, setMode] = useState<Scope["mode"]>("filing_inspection");
   const [generation, setGeneration] = useState<Scope["generation"]>("source_only");
@@ -74,6 +75,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
   function clear() {
     pending.current?.abort();
     setReport(undefined);
+    setHosted(undefined);
     setPage(undefined);
     setError("");
     setBusy(false);
@@ -93,6 +95,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
         if (!controller.signal.aborted) {
           sessionStorage.removeItem(storageKey);
           setReport(undefined);
+          setHosted(undefined);
           setPage(undefined);
           setError("The investigation expired or its source changed. Generate a fresh draft.");
         }
@@ -117,6 +120,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
       if (!controller.signal.aborted) {
         sessionStorage.removeItem(storageKey);
         setReport(undefined);
+        setHosted(undefined);
         setPage(undefined);
         setError(failure instanceof Error ? failure.message : "The source could not be verified.");
       }
@@ -153,7 +157,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
   return <details className="document-review" aria-label="Documentary investigation">
     <summary>Documentary investigation</summary>
     <div className="document-card" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-      <p>Auditor report readback · Regulatory context withheld · Hosted inference unavailable</p>
+      <p>Auditor report readback · Regulatory context withheld{!report?.hosted_preview.transmission_enabled && " · Hosted inference unavailable"}</p>
       <p>Review and activate native extraction, generate document structure, then prepare search passages in lexical mode.</p>
       <form className="document-inline" onSubmit={event => {
         event.preventDefault();
@@ -181,20 +185,66 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
         <h4>{report.state === "insufficient_evidence" ? "Insufficient evidence" : "Auditor report source draft"}</h4>
         <p>{report.scope.issuer_name} · {report.scope.reporting_basis} · Filing v{report.source.version} · {report.scope.fiscal_end ?? "Fiscal end unknown"}
           {report.scope.effective_cutoff ? " · Operative at " + report.scope.effective_cutoff : " · Filing inspection only"}</p>
-        <p>{report.provider_state === "mock" ? "Mock selection · no hosted inference" : report.provider_state === "mock_withheld" ?
-          "Mock selection withheld · offline source-only fallback" : "Deterministic source readback"} · {report.coverage.pages_considered} physical pages considered · {report.coverage.withheld_table_page_count} table or grid pages withheld</p>
+        <p>{({ mock: "Mock selection · no hosted inference", mock_withheld: "Mock selection withheld · offline source-only fallback",
+          hosted: "Hosted Groq selection · independent claim review pending", hosted_withheld: "Hosted selection withheld · source-only fallback",
+          offline_source_only: "Deterministic source readback" })[report.provider_state]} · {report.coverage.pages_considered} physical pages considered · {report.coverage.withheld_table_page_count} table or grid pages withheld</p>
+        {report.hosted_outcome && <p>Approved request <code>{report.hosted_outcome.request_id}</code>
+          {report.hosted_outcome.usage?.total_tokens != null && <> · {report.hosted_outcome.usage.total_tokens} actual total tokens</>}
+          {report.hosted_outcome.error_code && <> · {report.hosted_outcome.error_code.replaceAll("_", " ")}. Prepare a fresh approval to try again.</>}
+          {report.hosted_outcome.cooldown_seconds != null && <> · Cooldown at response {report.hosted_outcome.cooldown_seconds}s</>}
+        </p>}
         <ul>{report.limitations.map(limit => <li key={limit}>{limit}</li>)}</ul>
         <p>Passage reviews last for this server session and expire after 20 minutes. Review supporting passages and qualifications together.</p>
-        <details><summary>Future hosted request preview</summary>
+        <details><summary>Hosted request preview</summary>
           <p>{report.hosted_preview.provider} · {report.hosted_preview.model} · {report.hosted_preview.candidate_ids.length} exact passages · {report.hosted_preview.estimated_input_tokens} estimated input tokens.</p>
-          <p>Provider acceptance and separate packet-specific consent required. No text is sent.</p>
+          <p>Documentary provider acceptance pending. {report.hosted_preview.transmission_enabled ?
+            "Consent required for each live request." : "Hosted inference unavailable. Source-only and mock modes remain available."}</p>
           <code>{report.hosted_preview.packet_id}</code>
+          {report.report_id && report.hosted_preview.transmission_enabled && <div>
+            <button type="button" className="button" disabled={busy} onClick={() => {
+              const id = report.report_id;
+              void run(async signal => {
+                const preview = await request<Contract["DocumentaryHostedPreview"]>(endpoint + "/" + id + "/hosted/preview", { method: "POST", signal });
+                if (!signal.aborted) setHosted(preview);
+              });
+            }}>Prepare exact outbound preview</button>
+            {hosted && <form className="document-card" key={hosted.approval_id} onSubmit={event => {
+              event.preventDefault();
+              const id = report.report_id;
+              const approved = hosted;
+              setHosted(undefined);
+              void run(async signal => {
+                const value = await request<Report>(endpoint + "/" + id + "/hosted", { ...json("POST", {
+                  approval_id: approved.approval_id, request_id: approved.request_id, body_sha256: approved.body_sha256,
+                  confirmed: true, source_use_permitted: true, data_use_and_retention_acknowledged: true, account_limits_verified: true,
+                }), signal });
+                if (signal.aborted) return;
+                if (value.report_id) sessionStorage.setItem(storageKey, value.report_id);
+                setReport(value);
+                setPage(undefined);
+              });
+            }}>
+              <p>{report.scope.issuer_name} · {report.scope.reporting_basis} · {report.scope.fiscal_end} · Auditor report readback</p>
+              <p>{hosted.provider} · {hosted.model} · {hosted.response_mode} · {hosted.reasoning_effort} reasoning</p>
+              <p>{hosted.budget.estimated_input_tokens} estimated input + {hosted.budget.completion_budget} completion tokens ·
+                {" "}{hosted.maximum_attempts} attempt · {hosted.timeout_seconds}s timeout · preview valid for up to {hosted.expires_in_seconds}s</p>
+              <p>Packet <code>{hosted.packet_id}</code> · Request <code>{hosted.request_id}</code> · Body SHA-256 <code>{hosted.body_sha256}</code></p>
+              <pre className="document-native-text" aria-label="Exact outbound JSON">{hosted.outbound_json}</pre>
+              <label className="document-check"><input type="checkbox" required/>I verified permission to send these exact source excerpts to Groq for this purpose.</label>
+              <label className="document-check"><input type="checkbox" required/>I checked the configured account’s current allowance and applicable costs.</label>
+              <label className="document-check"><input type="checkbox" required/>I reviewed and accept the applicable data-use and retention conditions.</label>
+              <p><a href="https://console.groq.com/docs/your-data" target="_blank" rel="noreferrer">Review Groq data controls</a></p>
+              <label className="document-check"><input type="checkbox" required/>I approve one transmission of this exact request.</label>
+              <button className="button" disabled={busy}>Send one approved Groq request</button>
+            </form>}
+          </div>}
         </details>
         {report.observations.map(observation => <article className="document-card" key={observation.observation_id}
           id={"documentary-" + observation.observation_id}>
           <h5>{observation.summary_label} · passage {observation.passage.ordinal}</h5>
           <p>Auditor report · Physical page {observation.passage.spans[0]?.page} · {observation.review?.decision ?? "Review required"}
-            {report.preferred_ids.includes(observation.observation_id) ? " · Mock-selected for attention" : ""}</p>
+            {report.preferred_ids.includes(observation.observation_id) ?
+              report.provider_state === "hosted" ? " · Groq-selected for attention" : " · Mock-selected for attention" : ""}</p>
           <blockquote style={{ whiteSpace: "pre-wrap" }}>{observation.passage.text}</blockquote>
           <details><summary>Exact citation binding</summary>
             <p>Issuer {report.source.issuer_id} · Original {report.source.original_sha256} · Generation {report.source.generation_id} · Manifest {report.source.manifest_sha256}</p>
