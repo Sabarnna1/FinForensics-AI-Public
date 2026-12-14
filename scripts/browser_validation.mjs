@@ -71,6 +71,12 @@ try {
     ? { ...env, FINFORENSICS_EMBEDDING_MODEL_DIR: resolve(temp, "unavailable-model") } : env);
   let backend = startBackend(semantic);
   await ready(api + "/api/health", backend);
+  await stop(backend);
+  const migration = spawnSync(python, ["-m", "scripts.migrate_integrated_reports", "--database", env.FINFORENSICS_DB],
+    { env, windowsHide: true, encoding: "utf8" });
+  assert.equal(migration.status, 0, migration.stderr);
+  backend = startBackend(semantic);
+  await ready(api + "/api/health", backend);
   const build = launch("Next build", process.execPath, ["node_modules/next/dist/bin/next", "build"], env);
   assert.equal((await once(build, "exit"))[0], 0, "Isolated production build failed");
   const frontend = launch("Next", process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1",

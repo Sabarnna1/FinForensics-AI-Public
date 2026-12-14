@@ -24,6 +24,9 @@ from .document_investigation import DocumentInvestigation
 from .investigation_contracts import (
     DocumentaryConsent, DocumentaryHostedPreview, InvestigationReport, InvestigationRequest, InvestigationReview,
 )
+from .integrated import IntegratedInvestigation
+from .integrated_synthesis import IntegratedSynthesis
+from .integrated_reports import integrated_report_router
 from .document_semantic import DocumentSemantic
 from .document_structure import DocumentStructure
 from .structure_contracts import LocationReview, StructureView
@@ -139,7 +142,8 @@ async def stage_document(store, case_id, request):
         store.storage.slots.release()
 
 
-def document_router(store, extractions, embedding_runtime, knowledge, briefs, *, hosted_enabled, hosted_provider):
+def document_router(store, extractions, embedding_runtime, knowledge, briefs, *, hosted_enabled, hosted_provider,
+                    integrated_enabled, integrated_provider, financial_inputs):
     router = APIRouter(prefix="/api/cases/{case_id}/documents", tags=["documents"], responses={
         code: {"model": ApiError} for code in (403, 404, 409, 422, 503)
     })
@@ -276,6 +280,9 @@ def document_router(store, extractions, embedding_runtime, knowledge, briefs, *,
         return lexical.citation(case_id, series_id, selection)
 
     investigation = DocumentInvestigation(lexical, briefs, hosted_enabled=hosted_enabled, hosted_provider=hosted_provider)
+    integrated = IntegratedInvestigation(investigation, financial_inputs)
+    synthesis = IntegratedSynthesis(integrated, briefs, integrated_enabled, integrated_provider)
+    router.include_router(integrated_report_router(store.repository, synthesis, lexical_options))
     investigation_path = "/{series_id}/investigations"
 
     @router.post(investigation_path, response_model=InvestigationReport, **lexical_options)

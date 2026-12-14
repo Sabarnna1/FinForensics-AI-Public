@@ -763,6 +763,31 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     assert.equal(briefCount, 7);
     console.log("PASS PDF review, extraction, page provenance, activation across reload, as-of selection, original download, revocation and mobile layout");
 
+    await button("Integrated Investigation").click();
+    const integrated = page.getByRole("region", {name: "Integrated investigation"});
+    await integrated.getByRole("button", {name: "Prepare integrated evidence", exact: true}).click();
+    await visible(integrated.getByRole("heading", {name: "Financial evidence only"}));
+    await visible(integrated.getByText("Hosted integrated synthesis is disabled."));
+    await integrated.getByRole("button", {name: "Save source-only report", exact: true}).click();
+    await visible(integrated.getByText("Report version saved."));
+    await integrated.getByRole("checkbox", {name: /I have permission to export/}).check();
+    const reportPdf = await download(integrated.getByRole("button", {name: "Download report PDF"}), ".pdf");
+    assert.equal(reportPdf.subarray(0, 5).toString(), "%PDF-");
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({width, height: 900});
+      await integrated.getByRole("heading", {name: "Integrated investigation", exact: true}).scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (receipts) await page.screenshot({path: resolve(receipts, `integrated-${width}.png`)});
+    }
+    await restartBackend();
+    await page.reload();
+    await button("My cases").click();
+    await inspect("Synthetic Browser Ledger").click();
+    await button("Integrated Investigation").click();
+    await integrated.getByRole("button", {name: /^Open .*v1/}).click();
+    await visible(integrated.getByRole("heading", {name: "Financial evidence only"}));
+    console.log("PASS integrated financial-only report, disabled hosted state, PDF, headless mobile and restart readback");
+
     await button("Benford & KS").click();
     await select("Digit population", "pool");
     for (const width of [1440, 390]) {

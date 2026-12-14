@@ -12,7 +12,8 @@ EXTRACTION_VERSION = 4
 STRUCTURE_VERSION = 5
 CHUNK_VERSION = 6
 EMBEDDING_VERSION = 7
-VERSION = EMBEDDING_VERSION
+INTEGRATED_VERSION = 8
+VERSION = INTEGRATED_VERSION
 BUSY_TIMEOUT_MS = 10_000
 
 SCHEMA = (
@@ -364,6 +365,23 @@ CHUNK_SCHEMA = (
 
 
 EMBEDDING_TABLES = {"document_embedding_sets"}
+
+INTEGRATED_TABLES = {"integrated_reports", "integrated_reviews"}
+INTEGRATED_SCHEMA = (
+    """CREATE TABLE integrated_reports (
+        id TEXT PRIMARY KEY, case_id TEXT NOT NULL, stream TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK(version > 0), predecessor TEXT REFERENCES integrated_reports(id),
+        created_at TEXT NOT NULL, fingerprint TEXT NOT NULL, reuse_key TEXT NOT NULL,
+        payload TEXT CHECK(payload IS NULL OR json_valid(payload)), payload_hash TEXT,
+        UNIQUE(stream, version), CHECK((payload IS NULL) = (payload_hash IS NULL))
+    )""",
+    "CREATE INDEX integrated_report_case ON integrated_reports(case_id, created_at DESC, id DESC)",
+    """CREATE TABLE integrated_reviews (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, report_id TEXT NOT NULL REFERENCES integrated_reports(id),
+        reviewed_at TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))
+    )""",
+    "CREATE INDEX integrated_review_report ON integrated_reviews(report_id, id)",
+)
 EMBEDDING_SCHEMA = (
     """CREATE TABLE document_embedding_sets (
         generation_id TEXT PRIMARY KEY REFERENCES document_chunk_sets(generation_id) ON DELETE CASCADE,

@@ -6,7 +6,7 @@ A research-driven financial forensic intelligence workspace for Indian listed co
 
 ![Status](https://img.shields.io/badge/status-active%20development-blue) ![Python](https://img.shields.io/badge/Python-3.13-blue) ![Next.js](https://img.shields.io/badge/Next.js-frontend-black) ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)
 
-> **Project status:** Local quantitative analysis, opt-in financial interpretation, issuer PDF registration and native text review are implemented. Structured document analysis, RAG and academic validation are planned.
+> **Project status:** Local quantitative analysis, reviewed documentary retrieval and integrated investigations are implemented. Integrated synthesis is opt-in and review required. Integrated report storage and PDF export require an explicitly migrated v8 database. The saved workspace remains on v7.
 
 ## Why FinForensics AI?
 
@@ -32,6 +32,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Authoritative knowledge | Phase 2.2C is complete for knowledge infrastructure. The D2 panel lists official source links and can search independently signed releases. Zero genuine editions are admitted. Scoped lexical issuer search remains the competition fallback while independent rights and applicability reviews are pending. [D2 admission and fallback](docs/phase-2.2C-authoritative-knowledge.md) |
 | Documentary investigation | Review annual-report auditor passages, linked qualifications and exact citations in a source draft. Mock selection is optional. Documentary Groq transport is off by default and requires exact packet consent in a controlled acceptance environment. Regulatory interpretation remains withheld. [Documentary workflow](docs/phase-2.3A.2-documentary-groq.md) |
 | Business disclosures | Review issuer-disclosed business risks and management-reported highlights as separate objectives. See possible risks, reported events, forecasts and qualifiers in their exact source context. [Business disclosure workflow](docs/phase-2.3B-business-disclosures.md) |
+| Integrated investigation | Bind deterministic financial evidence and reviewed filing excerpts to a compatible issuer, series and exact period. Prepare a source-only report, preview consented analytical leads and use v8 review history and offline PDF export. [Phase 2.4 workflow and gates](docs/phase-2.4-integrated-investigation.md) |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture

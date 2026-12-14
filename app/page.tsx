@@ -6,6 +6,7 @@ import { DigitsDialog, ImportDialog } from "./entry";
 import { DigitPanel, FinancialContext, RatioTable, ReceivablesComparisonPanel, StatementEvidence, TrendChart } from "./evidence";
 import { RevisionHistory } from "./revisions";
 import { AnalystPanel } from "./ai-analyst";
+import { IntegratedPanel } from "./integrated-investigation";
 import { DocumentsPanel } from "./documents";
 import { Icon } from "./icons";
 import { AltmanPanel, Completeness, StatementDigitPanel } from "./diagnostics";
@@ -67,7 +68,7 @@ export default function Dashboard() {
   const [universe, setUniverse] = useState("");
   const [descending, setDescending] = useState(true);
   const [dialog, setDialog] = useState<"import" | "edit" | "digits" | null>(null);
-  const [tab, setTab] = useState<"ratios" | "altman" | "history" | "digits" | "inputs" | "mapping" | "audit" | "documents" | "ai">("ratios");
+  const [tab, setTab] = useState<"ratios" | "altman" | "history" | "digits" | "inputs" | "mapping" | "audit" | "documents" | "ai" | "integrated">("ratios");
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -343,6 +344,7 @@ export default function Dashboard() {
                 {!synthetic && <button aria-pressed={tab === "audit"} onClick={() => setTab("audit")}>Revision history</button>}
                 {!synthetic && <button aria-pressed={tab === "documents"} onClick={() => setTab("documents")}>Documents</button>}
                 <button aria-pressed={tab === "ai"} onClick={() => setTab("ai")}>AI Financial Analyst</button>
+                <button aria-pressed={tab === "integrated"} onClick={() => setTab("integrated")}>Integrated Investigation</button>
               </div>
               {tab === "ratios" && <div className="method-stack">
                 <section className="panel"><div className="panel-head"><div><h3>Eight Beneish components</h3><p>Intercept −4.840 plus weighted contributions</p></div></div><RatioTable values={period.beneish.indices} coefficients/></section>
@@ -373,6 +375,9 @@ export default function Dashboard() {
               </>}
               {tab === "inputs" && <StatementEvidence periods={statements} financial={catalog?.financial ?? {}} documented={catalog?.documented ?? {}}/>}
               {tab === "documents" && !synthetic && <DocumentsPanel key={active.id} caseId={active.id} cases={list}/>}
+              {tab === "integrated" && <IntegratedPanel key={JSON.stringify([active.id, synthetic, active.analysis.series, start, period.year, revision])}
+                caseId={active.id} selection={{ synthetic, series: active.analysis.series,
+                  start: Math.max(start ?? availableYears[0], period.year - 2), end: period.year }}/>}
               {tab === "ai" && <AnalystPanel key={JSON.stringify([active.id, synthetic, active.analysis.series, start, period.year, revision])}
                 caseId={active.id} company={active.case.company} selection={{ synthetic, series: active.analysis.series,
                   start: Math.max(start ?? availableYears[0], period.year - 2), end: period.year }}/>}

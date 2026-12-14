@@ -10,6 +10,7 @@ from .store_schema import (
     EXTRACTION_VERSION, REPORT_SCHEMA, REPORT_TABLES, REPORT_VERSION, SCHEMA, TABLES, VERSION,
     CHUNK_SCHEMA, CHUNK_TABLES, CHUNK_VERSION, EMBEDDING_SCHEMA, EMBEDDING_TABLES, EMBEDDING_VERSION,
     STRUCTURE_SCHEMA, STRUCTURE_TABLES, STRUCTURE_VERSION,
+    INTEGRATED_SCHEMA, INTEGRATED_TABLES, INTEGRATED_VERSION,
     DatabaseError, backup_database, open_connection, sqlite,
 )
 
@@ -232,7 +233,8 @@ class Repository:
 
     @staticmethod
     def _verify_schema(con, version):
-        if version not in (1, REPORT_VERSION, DOCUMENT_VERSION, EXTRACTION_VERSION, STRUCTURE_VERSION, CHUNK_VERSION, EMBEDDING_VERSION):
+        if version not in (1, REPORT_VERSION, DOCUMENT_VERSION, EXTRACTION_VERSION, STRUCTURE_VERSION, CHUNK_VERSION,
+                           EMBEDDING_VERSION, INTEGRATED_VERSION):
             raise DatabaseError(f"Unsupported SQLite schema version {version}. Expected schema 1 through {VERSION}.")
         tables = {row[0] for row in con.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         required = TABLES | REPORT_TABLES if version >= REPORT_VERSION else TABLES
@@ -246,7 +248,9 @@ class Repository:
             required |= CHUNK_TABLES
         if version >= EMBEDDING_VERSION:
             required |= EMBEDDING_TABLES
-        optional = REPORT_TABLES | DOCUMENT_TABLES | EXTRACTION_TABLES | STRUCTURE_TABLES | CHUNK_TABLES | EMBEDDING_TABLES
+        if version >= INTEGRATED_VERSION:
+            required |= INTEGRATED_TABLES
+        optional = REPORT_TABLES | DOCUMENT_TABLES | EXTRACTION_TABLES | STRUCTURE_TABLES | CHUNK_TABLES | EMBEDDING_TABLES | INTEGRATED_TABLES
         if (not required <= tables or optional & (tables - required)
                 or not con.execute("SELECT 1 FROM schema_migrations WHERE version=?", (version,)).fetchone()):
             raise DatabaseError("SQLite schema does not match the recorded version.")
@@ -318,6 +322,17 @@ class Repository:
 
     def migrate_embeddings(self):
         return self._upgrade(CHUNK_VERSION, EMBEDDING_VERSION, self._add_embedding_schema, "Embedding")
+
+    @staticmethod
+    def _add_integrated_schema(con, backup):
+        for statement in INTEGRATED_SCHEMA:
+            con.execute(statement)
+        con.execute("INSERT INTO schema_migrations(version, description, backup_file) VALUES (?, ?, ?)",
+                    (INTEGRATED_VERSION, "Add integrated investigation and claim review history", backup.name if backup else None))
+        con.execute(f"PRAGMA user_version = {INTEGRATED_VERSION}")
+
+    def migrate_integrated(self):
+        return self._upgrade(EMBEDDING_VERSION, INTEGRATED_VERSION, self._add_integrated_schema, "Integrated reporting")
 
     def _upgrade(self, expected, target, apply, label):
         if not self.path.is_file():
@@ -560,6 +575,69 @@ LATEST_ONE = LATEST.replace(SERIES_RANK.format(filter=""), SERIES_RANK.format(fi
 
 REPORT_COLUMNS = """id, case_id, synthetic, series, start_year, end_year, mode, stream_key, reuse_key,
     version, previous_report_id, created_at, deleted_at, review_status, validation_status, metadata"""
+
+
+class IntegratedStore:
+    """Versioned payloads and append-only reviews. Source access is handled by the service."""
+    def __init__(self, repository):
+        self.repository = repository
+
+    def available(self):
+        self.repository.initialize()
+        return self.repository.schema_version >= INTEGRATED_VERSION
+
+    def get(self, case, id_):
+        with closing(self.repository.connect()) as con:
+            return con.execute("SELECT * FROM integrated_reports WHERE case_id=? AND id=?", (case, id_)).fetchone()
+
+    def history(self, case, before, limit):
+        query = "SELECT * FROM integrated_reports WHERE case_id=?"
+        args = (case,)
+        if before:
+            query += " AND (created_at,id)<(?,?)"
+            args += (before["created_at"], before["id"])
+        with closing(self.repository.connect()) as con:
+            return con.execute(query+" ORDER BY created_at DESC,id DESC LIMIT ?", (*args, limit)).fetchall()
+
+    def reusable(self, case, stream, key):
+        with closing(self.repository.connect()) as con:
+            return con.execute("""SELECT * FROM integrated_reports WHERE case_id=? AND stream=? AND reuse_key=?
+                    ORDER BY version DESC LIMIT 1""", (case, stream, key)).fetchone()
+
+    def publish(self, case, stream, id_, stamp, fingerprint, key, payload, checksum, force):
+        with closing(self.repository.connect()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            if not force:
+                existing = con.execute("""SELECT id,payload FROM integrated_reports WHERE stream=? AND reuse_key=?
+                                    ORDER BY version DESC LIMIT 1""", (stream, key)).fetchone()
+                if existing and existing["payload"] is not None:
+                    return existing["id"], "reused"
+            previous = con.execute("SELECT id,version FROM integrated_reports WHERE stream=? ORDER BY version DESC LIMIT 1", (stream,)).fetchone()
+            con.execute("INSERT INTO integrated_reports VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (id_, case, stream, previous["version"]+1 if previous else 1, previous["id"] if previous else None,
+                         stamp, fingerprint, key, payload, checksum))
+            return id_, "created"
+
+    def reviews(self, report):
+        with closing(self.repository.connect()) as con:
+            return con.execute("SELECT id,reviewed_at,payload FROM integrated_reviews WHERE report_id=? ORDER BY id", (report,)).fetchall()
+
+    def review(self, case, report, stamp, payload, claim_index):
+        with closing(self.repository.connect()) as con, con:
+            row = con.execute("""INSERT INTO integrated_reviews(report_id,reviewed_at,payload)
+                SELECT id,?,? FROM integrated_reports WHERE case_id=? AND id=? AND payload IS NOT NULL
+                AND (SELECT count(*) FROM integrated_reviews WHERE report_id=integrated_reports.id)<100
+                AND NOT EXISTS (SELECT 1 FROM integrated_reviews WHERE report_id=integrated_reports.id
+                    AND json_extract(payload,'$.claim_index')=? AND json_extract(payload,'$.decision') IN ('insufficient','rejected'))
+                RETURNING id""", (stamp, payload, case, report, claim_index)).fetchone()
+            return row is not None
+
+    def erase(self, case, report):
+        with closing(self.repository.connect()) as con, con:
+            changed = con.execute("UPDATE integrated_reports SET payload=NULL,payload_hash=NULL WHERE case_id=? AND id=?", (case, report)).rowcount
+            if changed:
+                con.execute("DELETE FROM integrated_reviews WHERE report_id=?", (report,))
+            return bool(changed)
 
 
 class ReportStore:

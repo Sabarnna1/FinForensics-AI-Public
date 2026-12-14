@@ -160,13 +160,16 @@ def staged_request_body():
 
 def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, allowed_hosts=None,
                llm_settings=None, brief_provider=None, document_limits=None, embedding_runtime=None,
-               knowledge_factory=Knowledge.from_env, documentary_hosted=None, documentary_provider=None):
+               knowledge_factory=Knowledge.from_env, documentary_hosted=None, documentary_provider=None,
+               integrated_hosted=None, integrated_provider=None):
     repository = Repository(database_path or os.getenv("FINFORENSICS_DB", "data/finforensics.sqlite3"))
     cache = AnalysisCache(cache_enabled)
     staging = WorkbookStaging(staging_limits or StagingLimits.from_env())
     llm_settings = llm_settings or Settings.from_env()
     if documentary_hosted is None:
         documentary_hosted = os.getenv("DOCUMENTARY_HOSTED_ENABLED", "false").strip().lower() in {"true", "1"}
+    if integrated_hosted is None:
+        integrated_hosted = os.getenv("INTEGRATED_HOSTED_ENABLED", "false").strip().lower() in {"true", "1"}
     briefs = BriefService(llm_settings, brief_provider or create_provider(llm_settings))
     reports = ReportService(repository, briefs)
     documents = DocumentStore(repository, document_limits or DocumentLimits.from_env())
@@ -683,7 +686,9 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
 
     # Match existing financial routes before FastAPI initializes the included document router.
     application.include_router(document_router(documents, extractions, embedding_runtime, knowledge_factory(documents), briefs,
-                                               hosted_enabled=documentary_hosted, hosted_provider=documentary_provider))
+                                               hosted_enabled=documentary_hosted, hosted_provider=documentary_provider,
+                                               integrated_enabled=integrated_hosted, integrated_provider=integrated_provider,
+                                               financial_inputs=collect_brief_inputs))
     return application
 
 

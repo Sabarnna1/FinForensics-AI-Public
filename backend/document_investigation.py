@@ -165,9 +165,9 @@ class DocumentInvestigation:
             raise DocumentError(422, "investigation_future_cutoff", "Use a historical cutoff on or before today.")
         return LexicalSelection(mode="as_of", as_of=request.cutoff or today)
 
-    def _packet(self, case, series, request, deadline):
+    def _packet(self, case, series, request, deadline, *, snapshot=None):
         selection = self._selection(request)
-        state, items = self.lexical._snapshot(case, series, selection, deadline)
+        state, items = snapshot if snapshot is not None else self.lexical._snapshot(case, series, selection, deadline)
         source = state["source"]
         filing = self.lexical.store.detail(case, series, source["version"])
         reviewed = filing.filing.scope

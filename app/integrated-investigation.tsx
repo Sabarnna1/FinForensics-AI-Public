@@ -1,0 +1,278 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { API, fixed, formatRatio, json, request } from "./api";
+import type { components } from "./api.generated";
+
+type Schema = components["schemas"];
+type Scope = Schema["IntegratedScope"];
+type Evidence = Schema["IntegratedEvidence"];
+type Version = Schema["IntegratedReportVersion"];
+type Claim = Schema["SynthesisClaim"];
+
+const objectives = {
+  audit_report_readback: "Auditor observations",
+  disclosed_business_risks: "Disclosed business risks",
+  management_highlights: "Management-reported highlights",
+};
+
+export function IntegratedPanel({ caseId, selection }: { caseId: string; selection: Scope }) {
+  const base = "/api/cases/" + encodeURIComponent(caseId) + "/documents";
+  const root = base + "/integrated";
+  const [status, setStatus] = useState<Schema["IntegratedStatus"]>();
+  const [filings, setFilings] = useState<Schema["FilingSeries"][]>([]);
+  const [chosen, setChosen] = useState("");
+  const [prepared, setPrepared] = useState<Evidence>();
+  const [preview, setPreview] = useState<Schema["IntegratedPreview"]>();
+  const [consent, setConsent] = useState(false);
+  const [regenerate, setRegenerate] = useState(false);
+  const [storeDraft, setStoreDraft] = useState(false);
+  const [saved, setSaved] = useState<Version>();
+  const [transient, setTransient] = useState<Schema["SynthesisResult"]>();
+  const [history, setHistory] = useState<Schema["IntegratedReportSummary"][]>([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [exportConfirmed, setExportConfirmed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    request<Schema["IntegratedStatus"]>(root + "/status").then(async config => {
+      if (!active) return;
+      setStatus(config);
+      if (config.storage_available) {
+        const items = await request<Schema["IntegratedReportSummary"][]>(root + "/reports");
+        if (active) setHistory(items);
+      }
+    }).catch(reason => { if (active) setError(reason.message); });
+    if (!selection.synthetic) {
+      request<Schema["DocumentPage"]>(base).then(page => { if (active) setFilings(page.filings); })
+        .catch(reason => { if (active) setError(reason.message); });
+    }
+    return () => { active = false; };
+  }, [root, base, selection.synthetic]);
+
+  const filing = filings.find(item => item.series_id === chosen);
+  const scope: Scope = filing
+    ? { ...selection, filing: { series_id: filing.series_id, version: filing.latest_registered.version } }
+    : selection;
+  const evidence = saved ? saved.evidence : transient?.evidence ?? prepared;
+  const claims = saved ? saved.claims : transient?.claims;
+  const mode = saved?.mode ?? transient?.mode ?? "source_only";
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try { await action(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "The investigation could not be completed."); }
+    finally { setBusy(false); }
+  }
+
+  async function openSaved(item: Version) {
+    setSaved(item);
+    setPrepared(undefined);
+    setPreview(undefined);
+    setTransient(undefined);
+    setConsent(false);
+    setExportConfirmed(false);
+    if (item.delivery === "created" || item.delivery === "reused") {
+      setNotice(item.delivery === "created" ? "Report version saved." : "Exact saved report reused.");
+      setHistory(await request(root + "/reports"));
+    }
+  }
+
+  async function prepare() {
+    setSaved(undefined);
+    setPrepared(undefined);
+    setTransient(undefined);
+    setPreview(undefined);
+    setConsent(false);
+    setRegenerate(false);
+    setPrepared(await request(root + "/prepare", json("POST", scope)));
+  }
+
+  async function previewRequest() {
+    if (!evidence) return;
+    setConsent(false);
+    setRegenerate(false);
+    setStoreDraft(false);
+    const packet = await request<Schema["IntegratedPreview"]>(root + "/synthesis/preview", json("POST", evidence.scope));
+    if (packet.fingerprint !== evidence.fingerprint) throw new Error("The evidence changed. Prepare a fresh investigation.");
+    setPreview(packet);
+  }
+
+  async function send() {
+    if (!preview || !consent) return;
+    const { approval_id, request_id, body_sha256, fingerprint } = preview;
+    setPreview(undefined);
+    setConsent(false);
+    const outcome = await request<Schema["SynthesisResponse"]>(root + "/synthesis", json("POST", {
+      approval_id, request_id, body_sha256, fingerprint, confirmed: true, source_use_permitted: true,
+      data_use_and_retention_acknowledged: true, account_limits_verified: true, regenerate, store_draft: storeDraft,
+    }));
+    if (outcome.saved) await openSaved(outcome.saved);
+    else {
+      setSaved(undefined);
+      setTransient(outcome.synthesis ?? undefined);
+    }
+  }
+
+  async function download() {
+    if (!saved || !exportConfirmed) return;
+    const response = await fetch(API + root + "/reports/" + saved.report.id + "/pdf", json("POST", { confirmed: true }));
+    if (!response.ok) throw new Error("The report could not be exported. Reopen it to verify current access.");
+    const url = URL.createObjectURL(await response.blob());
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "finforensics-" + saved.report.id + ".pdf";
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return <section className="method-stack" aria-label="Integrated investigation">
+    <h2>Integrated investigation</h2>
+    <p>FY {selection.start}–{selection.end}. The selected financial series supplies deterministic evidence.
+      Choose a reviewed filing for compatible documentary evidence.</p>
+    {!selection.synthetic && <label>Documentary filing <select value={chosen} disabled={busy} onChange={event => {
+      setChosen(event.target.value); setPrepared(undefined); setSaved(undefined); setPreview(undefined); setTransient(undefined);
+    }}>
+      <option value="">Financial evidence only</option>
+      {filings.filter(item => item.latest_registered.extraction_status === "active").map(item =>
+        <option key={item.series_id} value={item.series_id}>{item.label} · v{item.latest_registered.version}</option>)}
+    </select></label>}
+    <div><button className="button" disabled={busy} onClick={() => void run(prepare)}>Prepare integrated evidence</button></div>
+    {busy && <p role="status">Working on the investigation…</p>}
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {saved && <p>Report version {saved.report.version} · {saved.report.id} · {saved.report.state.replaceAll("_", " ")}</p>}
+    {evidence && <>
+      <article className="method-card">
+        <h3>{evidence.state === "integrated" ? "Integrated evidence" :
+          evidence.state === "financial_only" ? "Financial evidence only" : "Insufficient documentary evidence"}</h3>
+        <p>{evidence.financial.company} · {evidence.financial.basis} · {evidence.financial.currency}</p>
+        <p>{mode === "source_only" ? "Source-only" :
+          mode === "source_only_fallback" ? "Source-only fallback. The synthesis was withheld." :
+          mode === "injected_review_required" ? "Injected synthesis · review required" : "Hosted synthesis · review required"}</p>
+        {transient?.reason && <p>{transient.reason.replaceAll("_", " ")}</p>}
+        {(saved?.usage ?? transient?.usage)?.total_tokens != null &&
+          <p>Provider usage: {(saved?.usage ?? transient?.usage)?.total_tokens} tokens</p>}
+        <ul>{evidence.limitations.map(item => <li key={item}>{item}</li>)}</ul>
+      </article>
+      <article className="method-card">
+        <h3>D1 · Quantitative evidence</h3>
+        <p>{evidence.findings.executive_summary.text} <small>[{evidence.findings.executive_summary.evidence_ids.join(", ")}]</small></p>
+        {Object.entries(evidence.findings).filter(([, value]) => Array.isArray(value) && value.length > 0).map(([name, value]) =>
+          <details key={name}><summary>{name.replaceAll("_", " ")}</summary>
+            {(value as Schema["CitedFinding"][]).map((item, index) =>
+              <p key={index}>{item.text} <small>[{item.evidence_ids.join(", ")}]</small></p>)}
+          </details>)}
+        <details><summary>Financial facts and citations</summary>
+          {evidence.financial.facts.map(fact => <div key={fact.id}><p><strong>{fact.id}</strong> · {fact.label} ·
+            {" "}{fact.value == null ? "Unavailable" : fact.unit === "crores" ? formatRatio(fact.value, fact.unit) + " " + evidence.financial.currency
+              : fact.unit === "KS D" || !fact.unit ? fixed(fact.value, 5) : formatRatio(fact.value, fact.unit)}
+            {fact.note && <small> · {fact.note}</small>}</p>
+            {fact.sources?.map((source, index) => <p key={index}><small>FY {source.year} · {source.file} ·
+              {" "}{source.sheet}!{source.cell} · {source.unit}</small></p>)}</div>)}
+        </details>
+      </article>
+      {evidence.documents.map(document => <article key={document.objective} className="method-card">
+        <h3>D3 · {objectives[document.objective ?? "audit_report_readback"]}</h3>
+        <p>{document.coverage.chunks} eligible chunks · {document.observations.length} attributable excerpts</p>
+        {document.limitations.map(item => <p key={item}>{item}</p>)}
+        {document.observations.map(item => <details key={item.observation_id}>
+          <summary>{item.summary_label}</summary>
+          <p className="document-native-text">{item.passage.text}</p>
+          <p className="document-native-text">Evidence {item.observation_id}</p>
+          <ul>{item.passage.spans.map((span, index) => <li key={index}>
+            Physical page {span.page} · native offsets {span.start}–{span.end}
+          </li>)}</ul>
+        </details>)}
+      </article>)}
+      {claims?.map((claim, index) => <article className="method-card" key={index}>
+        <h3>Analytical lead {index + 1} · review required</h3>
+        {claim ? <>
+          <p>{claim.text}</p><p className="document-native-text">{claim.kind.replaceAll("_", " ")} ·
+            {" "}{claim.relation.replaceAll("_", " ")} · {claim.evidence_ids.join(", ")}</p>
+          {saved && <ReviewForm claim={claim} busy={busy} submit={(review) => run(async () => openSaved(
+            await request(root + "/reports/" + saved.report.id + "/reviews", json("POST", { ...review, claim_index: index, confirmed: true }))))}/>}
+        </> : <p>This lead is withheld following operator review.</p>}
+        {saved?.reviews?.filter(review => review.claim_index === index).map(review => <p key={review.review_id}>
+          {review.reviewer} · {review.decision.replaceAll("_", " ")} · {review.rationale} · {review.reviewed_at}
+          {!!review.contrary_ids.length && <> · Contrary evidence {review.contrary_ids.join(" ")}</>}
+        </p>)}
+      </article>)}
+      <div>
+        {status?.storage_available && mode === "source_only" && <button className="button" disabled={busy}
+          onClick={() => void run(async () => openSaved(await request(root + "/reports", json("POST", {
+            scope: evidence.scope, fingerprint: evidence.fingerprint, confirmed: true, regenerate: !!saved,
+          }))))}>{saved ? "Save a new source-only version" : "Save source-only report"}</button>}
+        {!status?.storage_available && <p>Report saving and PDF export require the authorized SQLite v8 migration.</p>}
+        {status?.hosted_enabled && evidence.state === "integrated" &&
+          <button className="button" disabled={busy} onClick={() => void run(previewRequest)}>Preview hosted synthesis</button>}
+        {!status?.hosted_enabled && <p>Hosted integrated synthesis is disabled.</p>}
+      </div>
+    </>}
+    {preview && <article className="method-card">
+      <h3>Exact hosted request for approval</h3>
+      <p>Groq · openai/gpt-oss-20b · strict schema · low reasoning · one attempt · {preview.timeout_seconds}s timeout</p>
+      <p>{preview.budget.estimated_input_tokens} estimated input tokens · {preview.budget.completion_budget} completion cap</p>
+      <p className="document-native-text">SHA-256 {preview.body_sha256}</p>
+      <details open><summary>Exact outbound JSON</summary><pre className="document-native-text">{preview.outbound_json}</pre></details>
+      <label><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/>
+        {" "}I authorize this exact payload, confirm source-use clearance and account limits, and accept Groq data use and retention.</label>
+      {status?.storage_available && <label><input type="checkbox" checked={storeDraft} onChange={event => setStoreDraft(event.target.checked)}/>
+        {" "}Retain the generated draft and its evidence bindings locally.</label>}
+      {saved && <label><input type="checkbox" checked={regenerate} onChange={event => setRegenerate(event.target.checked)}/>
+        {" "}Generate a new immutable version instead of reusing an exact report.</label>}
+      <div><button className="button" disabled={!consent || busy} onClick={() => void run(send)}>Authorize one request</button></div>
+    </article>}
+    {saved?.report.state === "current" && <div>
+      <label><input type="checkbox" checked={exportConfirmed} onChange={event => setExportConfirmed(event.target.checked)}/>
+        {" "}I have permission to export the saved financial information and source locators.</label>
+      <div><button className="button" disabled={!exportConfirmed || busy} onClick={() => void run(download)}>Download report PDF</button></div>
+      <details><summary>Manage saved content</summary><p>Erasure removes the saved draft and reviews from application access.</p>
+        <button className="button" disabled={busy} onClick={() => {
+          if (!window.confirm("Erase this saved report content and its review history?")) return;
+          void run(async () => {
+            await openSaved(await request(root + "/reports/" + saved.report.id + "/erase", json("POST", {confirmed: true})));
+            setHistory(await request(root + "/reports"));
+          });
+        }}>Erase saved content</button>
+      </details>
+    </div>}
+    {status?.storage_available && <section aria-label="Integrated report history">
+      <h3>Integrated report history</h3>
+      {history.length === 0 && <p>No saved versions.</p>}
+      <ul>{history.map(item => <li key={item.id}><button className="button" disabled={busy}
+        onClick={() => void run(async () => openSaved(await request(root + "/reports/" + item.id)))}>
+        Open · {item.created_at} · v{item.version}{item.state === "erased" ? " · erased" : ""}
+      </button></li>)}</ul>
+      {history.length > 0 && history.length % 20 === 0 && <button className="button" disabled={busy} onClick={() => void run(async () => {
+        const older = await request<Schema["IntegratedReportSummary"][]>(root + "/reports?before=" + history.at(-1)?.id);
+        if (older.length === 0) setNotice("No older versions.");
+        else setHistory([...history, ...older]);
+      })}>Load older versions</button>}
+    </section>}
+  </section>;
+}
+
+function ReviewForm({ claim, busy, submit }: { claim: Claim; busy: boolean; submit: (review: object) => Promise<void> }) {
+  return <details><summary>Record operator review</summary>
+    <form onSubmit={event => {
+      event.preventDefault();
+      const values = new FormData(event.currentTarget);
+      const decision = values.get("decision");
+      const contrary = String(values.get("contrary")).split(/\s+/).filter(Boolean);
+      void submit({ decision, reviewer: values.get("reviewer"), rationale: values.get("rationale"),
+        supporting_ids: decision === "source_checked" ? claim.evidence_ids : [], contrary_ids: contrary });
+    }}>
+      <label>Decision <select name="decision"><option value="source_checked">Source checked</option>
+        <option value="insufficient">Insufficient evidence</option><option value="rejected">Rejected</option></select></label>
+      <label>Reviewer name <input name="reviewer" required maxLength={80}/></label>
+      <label>Rationale <input name="rationale" required maxLength={500}/></label>
+      <label>Contrary evidence IDs (optional) <input name="contrary"/></label>
+      <div><button className="button" disabled={busy}>Save operator review</button></div>
+    </form>
+  </details>;
+}
