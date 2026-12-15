@@ -280,6 +280,17 @@ class DocumentStore:
             row = self.version(con, key)
             if row["deleted_at"]:
                 raise missing()
+            if request.expected_review is not None and row["review"] != request.expected_review:
+                raise conflict("metadata_source_changed", "The reporting review changed. Reopen the filing before saving.")
+            if request.metadata_generation is not None:
+                if (self.repository.schema_version < EXTRACTION_VERSION or not con.execute(
+                        "SELECT 1 FROM document_extractions" + VERSION_WHERE + " AND id=? AND active=1 AND state='completed'",
+                        (*key, request.metadata_generation)).fetchone()):
+                    raise conflict("metadata_source_changed", "The reviewed extraction changed. Request new metadata suggestions.")
+                events = self.events(con, scope, version)
+                if any(event["action"] == "withdraw" for event in events) and resolve_operative(
+                        [row], events, datetime.now(timezone.utc).date())[0] != "operative":
+                    raise conflict("filing_not_operative", "This filing is withdrawn or its reinstatement is unverified.")
             metadata = request.scope.model_dump(mode="json")
             if all(row[field] == metadata[field] for field in SCOPE_FIELDS):
                 raise conflict("unchanged_filing_scope", "No reporting metadata changed.")

@@ -128,7 +128,11 @@ export function WorkbookForm({ catalog, saved }: { catalog: FieldCatalog; saved:
               {block.periods.map(period => <label className="checkbox" key={period.position}>
                 <input type="checkbox" disabled={!item.selected || period.scope_conflict} checked={item.periods.includes(period.position)}
                   onChange={event => update(block.id, { periods: event.target.checked ? [...item.periods, period.position] : item.periods.filter(pos => pos !== period.position) })}/>
-                {period.label}{period.scope_conflict && " · Conflicting scope"}
+                <span>{period.label}{period.cell && ` · ${block.sheet}!${period.cell}`}
+                  {period.scope_conflict && " · Conflicting scope"}
+                  <small>{period.fiscal_start && period.fiscal_end ? ` · ${period.fiscal_start} to ${period.fiscal_end}` :
+                    period.fiscal_end ? ` · Closes ${period.fiscal_end}, opening date unknown` : " · Exact dates unknown"}
+                    {period.restated && " · Restated or revised"}{period.comparative && " · Comparative"}</small></span>
               </label>)}
             </div></fieldset>
             <div className="mapping-list">

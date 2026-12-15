@@ -296,8 +296,11 @@ class ExcelPreview(WireModel):
 class SourcePeriod(WireModel):
     year: int
     month: int | None
+    fiscal_start: date | None = None
     fiscal_end: date | None = None
+    cell: str | None = None
     restated: bool
+    comparative: bool = False
     label: str
     unit: Unit | None
     currency: str | None

@@ -16,13 +16,16 @@ const objectives = {
   management_highlights: "Management-reported highlights",
 };
 
-export function IntegratedPanel({ caseId, selection }: { caseId: string; selection: Scope }) {
+export function IntegratedPanel({ caseId, selection, reviewFinancial, reviewFiling }: {
+  caseId: string; selection: Scope; reviewFinancial: () => void; reviewFiling: () => void;
+}) {
   const base = "/api/cases/" + encodeURIComponent(caseId) + "/documents";
   const root = base + "/integrated";
   const [status, setStatus] = useState<Schema["IntegratedStatus"]>();
   const [filings, setFilings] = useState<Schema["FilingSeries"][]>([]);
   const [chosen, setChosen] = useState("");
   const [prepared, setPrepared] = useState<Evidence>();
+  const [reconciliation, setReconciliation] = useState<Schema["FiscalReconciliation"]>();
   const [preview, setPreview] = useState<Schema["IntegratedPreview"]>();
   const [consent, setConsent] = useState(false);
   const [regenerate, setRegenerate] = useState(false);
@@ -82,14 +85,20 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
     }
   }
 
-  async function prepare() {
+  async function prepare(financialOnly = false) {
     setSaved(undefined);
     setPrepared(undefined);
     setTransient(undefined);
     setPreview(undefined);
     setConsent(false);
     setRegenerate(false);
-    setPrepared(await request(root + "/prepare", json("POST", scope)));
+    setReconciliation(undefined);
+    if (scope.filing && !financialOnly) {
+      const review = await request<Schema["FiscalReconciliation"]>(root + "/reconcile", json("POST", scope));
+      setReconciliation(review);
+      if (review.state !== "compatible") return;
+    }
+    setPrepared(await request(root + "/prepare", json("POST", financialOnly ? selection : scope)));
   }
 
   async function previewRequest() {
@@ -135,19 +144,41 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
       <h2>Integrated investigation</h2>
       <p>FY {selection.start}–{selection.end}. The selected financial series supplies deterministic evidence.
         Choose a reviewed filing for compatible documentary evidence.</p>
-      {!selection.synthetic && <label className="ui-field">Documentary filing <select value={chosen} disabled={busy} onChange={event => {
+      {!selection.synthetic && <p>Filing inspection uses reviewed uploads without assuming when they became public. Use the historical controls in Documents to check availability at a past date.</p>}
+      {!selection.synthetic && <label className="ui-field">Documentary filing <select aria-label="Documentary filing" value={chosen} disabled={busy} onChange={event => {
         setChosen(event.target.value); setPrepared(undefined); setSaved(undefined); setPreview(undefined); setTransient(undefined);
+        setReconciliation(undefined); setError(""); setNotice(""); setConsent(false);
       }}>
         <option value="">Financial evidence only</option>
         {filings.filter(item => item.latest_registered.extraction_status === "active").map(item =>
           <option key={item.series_id} value={item.series_id}>{item.label} · v{item.latest_registered.version}</option>)}
       </select></label>}
-      <div className="ui-action-row"><button className="button primary" disabled={busy} onClick={() => void run(prepare)}>Prepare integrated evidence</button></div>
+      <div className="ui-action-row">
+        <button className="button primary" disabled={busy} onClick={() => void run(() => prepare())}>Prepare integrated evidence</button>
+        {filing && <button className="button outline" disabled={busy} onClick={() => void run(() => prepare(true))}>Continue with financial evidence only</button>}
+      </div>
       {status && !status.storage_available && <p className="status-note">Report storage and PDF export require the authorized SQLite v8 migration.</p>}
     </section>
     {busy && <p className="status-note" role="status">Working on the investigation…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="status-note" role="status">{notice}</p>}
+    {reconciliation && reconciliation.state !== "compatible" && <section className="ui-card" aria-label="Fiscal period reconciliation">
+      <h3>Review source compatibility</h3>
+      <p role="status">{reconciliation.message}</p>
+      <dl className="document-fields document-facts">
+        <div><dt>Saved financial series</dt><dd>FY {reconciliation.fiscal_year} · {reconciliation.financial_series}</dd>
+          <dd>{reconciliation.fiscal_start ?? "Start unknown"} to {reconciliation.fiscal_end ?? "End unknown"}</dd>
+          <dd>{reconciliation.financial_source}{reconciliation.restated ? " · Restated or revised" : ""}</dd></div>
+        <div><dt>Reviewed filing · v{reconciliation.filing_version}</dt><dd>{reconciliation.issuer.legal_name}</dd>
+          <dd>{reconciliation.filing_scope.fiscal_start ?? "Start unknown"} to {reconciliation.filing_scope.fiscal_end ?? "End unknown"}</dd>
+          <dd>{reconciliation.filing_scope.reporting_basis ?? "Basis unknown"} · {reconciliation.filing_scope.currency ?? "Currency unknown"}</dd></div>
+      </dl>
+      {reconciliation.state === "financial_dates_missing" && <p>Review the workbook's period headers, audited comparative figures and filing locators against the current revision. Record the reviewer, decision and source reference before entering dates. For cases requiring independent approval, obtain it separately.</p>}
+      <div className="ui-action-row">
+        {reconciliation.state === "financial_dates_missing" && <button className="button outline" onClick={reviewFinancial}>Edit financial period after review</button>}
+        <button className="button outline" onClick={reviewFiling}>Review filing metadata in Documents</button>
+      </div>
+    </section>}
     {saved && <div className="status-note">
       <p>Report version {saved.report.version} · {saved.report.state === "current" ? "Current" :
         saved.report.state === "stale_or_withheld" ? "Stale or withheld" : saved.report.state.replaceAll("_", " ")}</p>

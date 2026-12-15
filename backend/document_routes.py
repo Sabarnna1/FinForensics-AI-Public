@@ -20,6 +20,7 @@ from .document_contracts import (
 )
 from .document_chunks import DocumentChunks
 from .document_lexical import DocumentLexical
+from .document_metadata import DocumentMetadata, DocumentMetadataPreview
 from .document_investigation import DocumentInvestigation
 from .investigation_contracts import (
     DocumentaryConsent, DocumentaryHostedPreview, InvestigationReport, InvestigationRequest, InvestigationReview,
@@ -280,6 +281,13 @@ def document_router(store, extractions, embedding_runtime, knowledge, briefs, *,
         return lexical.citation(case_id, series_id, selection)
 
     investigation = DocumentInvestigation(lexical, briefs, hosted_enabled=hosted_enabled, hosted_provider=hosted_provider)
+    metadata_suggestions = DocumentMetadata(extractions, lexical, structure)
+
+    @router.get("/{series_id}/versions/{version}/metadata-suggestions", response_model=DocumentMetadataPreview,
+                responses={429: {"model": ApiError}})
+    def suggest_metadata(case_id: str, series_id: ObjectId, version: Positive):
+        return metadata_suggestions.preview(case_id, series_id, version)
+
     integrated = IntegratedInvestigation(investigation, financial_inputs)
     synthesis = IntegratedSynthesis(integrated, briefs, integrated_enabled, integrated_provider)
     router.include_router(integrated_report_router(store.repository, synthesis, lexical_options))

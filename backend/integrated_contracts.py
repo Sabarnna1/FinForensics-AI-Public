@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .brief_contracts import BriefBudget, BriefEvidence, BriefScope, BriefUsage, FinancialBrief
-from .document_contracts import ObjectId, Positive, ReviewedInput
+from .document_contracts import IssuerLink, ObjectId, Positive, ReviewedInput, ScopeReview
 from .investigation_contracts import InvestigationReport
 from .lexical_contracts import Digest
 
@@ -26,6 +26,23 @@ class FilingSelection(BaseModel):
 class IntegratedScope(BriefScope):
     model_config = ConfigDict(extra="forbid")
     filing: FilingSelection | None = None
+
+
+class FiscalReconciliation(BaseModel):
+    state: Literal["compatible", "financial_dates_missing", "filing_scope_incomplete", "period_mismatch", "basis_mismatch", "currency_mismatch"]
+    message: str
+    issuer: IssuerLink
+    filing_version: int
+    original_sha256: str
+    filing_scope: ScopeReview
+    financial_series: str
+    financial_source_fingerprint: Digest
+    fiscal_year: int
+    fiscal_start: date | None
+    fiscal_end: date | None
+    end_month: int | None
+    restated: bool
+    financial_source: str
 
 
 class IntegratedEvidence(BaseModel):

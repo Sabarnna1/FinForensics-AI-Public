@@ -18,6 +18,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.xml.constants import XLSM, XLSX, XLTM, XLTX
 
 from .models import COLUMNS, FIELDS, METADATA, SIGNED, UNITS, CompanyCase, non_finite_amount, normalize_amount, number
+from .period_labels import disclosed_period
 
 MAX_ROWS = 5000
 MAX_COLUMNS = 320
@@ -31,35 +32,36 @@ def label(value):
     return str(value).strip().lower().replace(" ", "_")
 
 
-def period_details(value):
+def financial_period(value):
     if isinstance(value, (date, datetime)):
-        return value.year, value.month, False, value.date() if isinstance(value, datetime) else value
+        return value.year, value.month, False, value.date() if isinstance(value, datetime) else value, None
     raw = str(value).strip()
     revised = bool(re.search(r"\b(?:restated|revised)\b", raw, re.I))
-    clean = re.sub(r"\s*[([]?\b(?:restated|revised|audited)\b[)\]]?\s*", " ", raw, flags=re.I).strip()
+    clean = re.sub(r"\s*[([]?\b(?:restated|revised|audited|comparative)\b[)\]]?\s*", " ", raw, flags=re.I).strip()
     match = re.fullmatch(r"(?:FY\s*)?(\d{4})(?:\.0)?", clean, flags=re.I)
     if match:
-        return int(match[1]), None, revised, None
+        return int(match[1]), None, revised, None, None
     match = re.fullmatch(r"FY\s*(\d{2})", clean, flags=re.I)
     if match:
         year = int(match[1])
-        return year + (1900 if year >= 70 else 2000), None, revised, None
-    match = re.fullmatch(r"([a-z]+)[ /-]+(\d{2}|\d{4})", clean, flags=re.I)
+        return year + (1900 if year >= 70 else 2000), None, revised, None, None
+    match = re.fullmatch(r"([a-z]+)[ /–—-]+(\d{2}|\d{4})", clean, flags=re.I)
     if match:
         months = {name.lower(): i for names in (month_abbr, month_name) for i, name in enumerate(names) if i}
         if match[1].lower() in months:
             year = int(match[2]) + ((1900 if int(match[2]) >= 70 else 2000) if len(match[2]) == 2 else 0)
-            return year, months[match[1].lower()], revised, None
-    match = re.fullmatch(r"(?:FY\s*)?(\d{4})\s*[-/]\s*(\d{2}|\d{4})", clean, flags=re.I)
+            return year, months[match[1].lower()], revised, None, None
+    match = re.fullmatch(r"(?:FY\s*)?(\d{4})\s*[-/–—]\s*(\d{2}|\d{4})", clean, flags=re.I)
     if match and (int(match[1]) + 1) % (100 if len(match[2]) == 2 else 10000) == int(match[2]):
-        return int(match[1]) + 1, None, revised, None
-    for format_ in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y", "%d %b %Y", "%b %d, %Y"):
-        try:
-            parsed = datetime.strptime(clean, format_)
-            return parsed.year, parsed.month, revised, parsed.date()
-        except ValueError:
-            continue
+        return int(match[1]) + 1, None, revised, None, None
+    start, end = disclosed_period(clean)
+    if end:
+        return end.year, end.month, revised, end, start
     raise ValueError("Unrecognized annual fiscal period")
+
+
+def period_details(value):
+    return financial_period(value)[:4]
 
 
 def period_info(value):
@@ -120,12 +122,14 @@ def table_cases(frame, mapping, filename="", sheet="CSV", header=None, first_row
             raise ValueError(f"Data row {i}: company metadata changed within a symbol")
         info[key] = {**details, "symbol": key[1]}
         try:
-            year, month, restated, exact_end = period_details(mapped["fiscal_year"])
+            year, month, restated, exact_end, exact_start = financial_period(mapped["fiscal_year"])
             selected_month = int(mapped.get("end_month") or 0) or None
             if month and selected_month and month != selected_month:
                 raise ValueError("Closing month conflicts with the original fiscal period label")
             month = selected_month or month
-            start, end = mapped.get("fiscal_start") or None, mapped.get("fiscal_end") or exact_end
+            start, end = mapped.get("fiscal_start") or exact_start, mapped.get("fiscal_end") or exact_end
+            if exact_start and start not in (exact_start, exact_start.isoformat()):
+                raise ValueError("Fiscal start date conflicts with the original fiscal period label")
             if exact_end and end not in (exact_end, exact_end.isoformat()):
                 raise ValueError("Fiscal end date conflicts with the original fiscal period label")
             unit = str(mapped.get("unit") or "crores").strip().lower()

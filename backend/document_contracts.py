@@ -77,6 +77,14 @@ class FilingScope(BaseModel):
 
 class ScopeCorrection(ReviewedInput):
     scope: FilingScope
+    metadata_generation: ObjectId | None = None
+    expected_review: Positive | None = None
+
+    @model_validator(mode="after")
+    def suggestion_binding(self):
+        if self.metadata_generation is not None and self.expected_review is None:
+            raise ValueError("A metadata suggestion requires the scope review it was prepared against.")
+        return self
 
 
 class ScopeReview(FilingScope):

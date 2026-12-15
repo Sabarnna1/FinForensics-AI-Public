@@ -87,6 +87,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents/integrated/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile */
+        post: operations["reconcile_api_cases__case_id__documents_integrated_reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/documents/integrated/reports": {
         parameters: {
             query?: never;
@@ -765,6 +782,23 @@ export interface paths {
         put?: never;
         /** Review Location */
         post: operations["review_location_api_cases__case_id__documents__series_id__versions__version__extractions__generation__structure__ordinal__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/metadata-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggest Metadata */
+        get: operations["suggest_metadata_api_cases__case_id__documents__series_id__versions__version__metadata_suggestions_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1989,6 +2023,29 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** DocumentMetadataPreview */
+        DocumentMetadataPreview: {
+            /** Examined Pages */
+            examined_pages: number;
+            /** Generation Id */
+            generation_id: string;
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /**
+             * Method
+             * @default native_metadata_headings_v1
+             * @constant
+             */
+            method?: "native_metadata_headings_v1";
+            /** Original Sha256 */
+            original_sha256: string;
+            /** Page Limit Reached */
+            page_limit_reached: boolean;
+            /** Scope Review */
+            scope_review: number;
+            /** Suggestions */
+            suggestions: components["schemas"]["MetadataSuggestion"][];
+        };
         /** DocumentPage */
         DocumentPage: {
             /** Filings */
@@ -2591,6 +2648,38 @@ export interface components {
              * @enum {string}
              */
             tone: "potentially_favourable" | "context" | "review";
+        };
+        /** FiscalReconciliation */
+        FiscalReconciliation: {
+            /** End Month */
+            end_month: number | null;
+            filing_scope: components["schemas"]["ScopeReview"];
+            /** Filing Version */
+            filing_version: number;
+            /** Financial Series */
+            financial_series: string;
+            /** Financial Source */
+            financial_source: string;
+            /** Financial Source Fingerprint */
+            financial_source_fingerprint: string;
+            /** Fiscal End */
+            fiscal_end: string | null;
+            /** Fiscal Start */
+            fiscal_start: string | null;
+            /** Fiscal Year */
+            fiscal_year: number;
+            issuer: components["schemas"]["IssuerLink"];
+            /** Message */
+            message: string;
+            /** Original Sha256 */
+            original_sha256: string;
+            /** Restated */
+            restated: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "compatible" | "financial_dates_missing" | "filing_scope_incomplete" | "period_mismatch" | "basis_mismatch" | "currency_mismatch";
         };
         /** Health */
         Health: {
@@ -3419,6 +3508,41 @@ export interface components {
             /** Value */
             value: number;
         };
+        /** MetadataAnchor */
+        MetadataAnchor: {
+            /** End */
+            end: number;
+            /** Page */
+            page: number;
+            /** Page Sha256 */
+            page_sha256: string;
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
+        };
+        /** MetadataSuggestion */
+        MetadataSuggestion: {
+            /** Alternatives */
+            alternatives: components["schemas"]["MetadataValue"][];
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "legal_issuer" | "document_type" | "fiscal_year" | "fiscal_start" | "fiscal_end" | "period_kind" | "reporting_basis" | "currency" | "amount_unit" | "publication_date" | "auditor_signing_date" | "filing_reference";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "explicit" | "corroborated" | "conflicting" | "missing";
+        };
+        /** MetadataValue */
+        MetadataValue: {
+            /** Sources */
+            sources: components["schemas"]["MetadataAnchor"][];
+            /** Value */
+            value: string;
+        };
         /** OperativeFiling */
         OperativeFiling: {
             /**
@@ -3870,6 +3994,10 @@ export interface components {
              * @constant
              */
             confirmed: true;
+            /** Expected Review */
+            expected_review?: number | null;
+            /** Metadata Generation */
+            metadata_generation?: string | null;
             scope: components["schemas"]["FilingScope"];
         };
         /** ScopeReview */
@@ -4037,10 +4165,19 @@ export interface components {
         SourcePeriod: {
             /** Basis */
             basis: ("Consolidated" | "Standalone") | null;
+            /** Cell */
+            cell?: string | null;
+            /**
+             * Comparative
+             * @default false
+             */
+            comparative?: boolean;
             /** Currency */
             currency: string | null;
             /** Fiscal End */
             fiscal_end?: string | null;
+            /** Fiscal Start */
+            fiscal_start?: string | null;
             /** Label */
             label: string;
             /** Month */
@@ -4779,6 +4916,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntegratedEvidence"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reconcile_api_cases__case_id__documents_integrated_reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegratedScope"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalReconciliation"];
                 };
             };
             /** @description Forbidden */
@@ -8396,6 +8622,84 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    suggest_metadata_api_cases__case_id__documents__series_id__versions__version__metadata_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                series_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentMetadataPreview"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

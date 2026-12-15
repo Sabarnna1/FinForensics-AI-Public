@@ -8,7 +8,7 @@ import re
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, ConfigDict, Field
 
-from .imports import MAX_ROWS, MISSING, excel_file, mapped_source, period_details, sheet_frame, workbook_cell_issues
+from .imports import MAX_ROWS, MISSING, excel_file, financial_period, mapped_source, sheet_frame, workbook_cell_issues
 from .models import FIELDS, UNITS, WORKBOOK_VINTAGE_WARNING, CompanyCase, number, same_amount
 from . import moneycontrol as mc
 
@@ -118,12 +118,13 @@ def annual(value):
         clean = re.sub(r"\s*[\[(]([^\])]+)[\])]", lambda match: (
             "" if units_in(match[1]) or currencies_in(match[1]) or bases_in(match[1]) else match[0]), value)
     try:
-        year, month, restated, end_date = period_details(clean)
+        year, month, restated, end_date, start_date = financial_period(clean)
         if 1900 <= year <= 2199:
             units, currencies, bases = ((units_in(value), currencies_in(value), bases_in(value)) if isinstance(value, str)
                                         else (set(), set(), set()))
             return {"year": year, "month": month, "restated": restated, "label": str(value),
-                    "fiscal_end": end_date, "unit": next(iter(units)) if len(units) == 1 else None,
+                    "comparative": bool(re.search(r"\bcomparative\b", str(value), re.I)),
+                    "fiscal_start": start_date, "fiscal_end": end_date, "unit": next(iter(units)) if len(units) == 1 else None,
                     "currency": next(iter(currencies)) if len(currencies) == 1 else None,
                     "basis": next(iter(bases)) if len(bases) == 1 else None,
                     "scope_conflict": any(len(items) > 1 for items in (units, currencies, bases))}
@@ -263,6 +264,9 @@ def detect_sheet(rows, sheet, filename, key, cell_issues=None):
                     periods.append(dict(found, position=i))
         if not lines or not periods:
             continue
+        for period in periods:
+            row, col = (header, period["position"]) if orientation == "years_in_columns" else (period["position"], anchor)
+            period["cell"] = f"{get_column_letter(col + 1)}{row + 1}"
         def populated(position):
             for period in periods:
                 r, c = (position, period["position"]) if orientation == "years_in_columns" else (period["position"], position)
@@ -424,15 +428,16 @@ def mapped_case(detected, config):
             currency = period["currency"] or selection.currency
             identity = (year, period_basis, currency)
             record = years.setdefault(identity, {"fiscal_year": year, "basis": period_basis, "currency": currency,
-                                                 "end_month": period["month"], "fiscal_end": period["fiscal_end"], "restated": period["restated"],
+                                                 "end_month": period["month"], "fiscal_start": None, "fiscal_end": None, "restated": period["restated"],
                                                  "sources": set(), "amounts": {}, "amount_issues": {}, "provenance": {}, "warnings": [],
                                                  "observations": []})
             if record["end_month"] and period["month"] and record["end_month"] != period["month"]:
                 raise ValueError(f"FY {year} has conflicting year-end months across selected statements")
             record["end_month"] = record["end_month"] or period["month"]
-            if record["fiscal_end"] and period["fiscal_end"] and record["fiscal_end"] != period["fiscal_end"]:
-                raise ValueError(f"FY {year} has conflicting exact fiscal closing dates across selected statements")
-            record["fiscal_end"] = record["fiscal_end"] or period["fiscal_end"]
+            for field, boundary in (("fiscal_start", "opening"), ("fiscal_end", "closing")):
+                if record[field] and period[field] and record[field] != period[field]:
+                    raise ValueError(f"FY {year} has conflicting exact fiscal {boundary} dates across selected statements")
+                record[field] = record[field] or period[field]
             if record["restated"] != period["restated"]:
                 record["warnings"].append(WORKBOOK_VINTAGE_WARNING)
             record["restated"] |= period["restated"]

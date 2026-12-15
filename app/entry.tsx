@@ -10,6 +10,8 @@ import type { components } from "./api.generated";
 const metadataLabels: Record<string, string> = {
   symbol: "Ticker / case symbol", company: "Company name", universe: "Universe", sector: "Sector",
   fiscal_year: "Fiscal year ending", basis: "Reporting basis", source: "Filing reference",
+  currency: "Reporting currency", unit: "Source amount unit", end_month: "Fiscal closing month", restated: "Restated",
+  fiscal_start: "Exact fiscal start", fiscal_end: "Exact fiscal end",
 };
 
 export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
@@ -32,6 +34,7 @@ const emptyDocumented: DocumentedDraft = { raw: "", unit: "crores", reference: "
 type ManualPeriod = { year: number; basis: Basis; currency: string; month: number | null; source: string; restated: boolean; amounts: Record<string, string>;
   market: string; marketDate: string; marketSource: string; fiscalStart: string; fiscalEnd: string;
   documented: Record<string, DocumentedDraft> };
+type PeriodSelection = Pick<ManualPeriod, "year" | "basis" | "currency">;
 
 function manualPeriods(existing?: CompanyCase): ManualPeriod[] {
   return (existing?.statements ?? []).map(row => ({
@@ -56,12 +59,19 @@ function changedFiscalInterval(previous: ManualPeriod | undefined, current: Manu
   );
 }
 
-function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?: CompanyCase; saved: (id: string) => void }) {
+function addsFiscalDates(previous: ManualPeriod | undefined, current: ManualPeriod) {
+  return previous != null && Boolean(!previous.fiscalStart && current.fiscalStart || !previous.fiscalEnd && current.fiscalEnd);
+}
+
+function Manual({ catalog, existing, saved, editPeriod }: {
+  catalog: FieldCatalog; existing?: CompanyCase; saved: (id: string) => void; editPeriod?: PeriodSelection;
+}) {
   const [meta, setMeta] = useState<CompanyMeta>(existing ? { company: existing.company, symbol: existing.symbol, sector: existing.sector, universe: existing.universe } : blankMeta);
   const [periods, setPeriods] = useState(() => existing ? manualPeriods(existing) : [emptyPeriod(defaultYear)]);
   const [companyType, setCompanyType] = useState<CompanyType>(existing?.company_type ?? "unclassified");
   const [variant, setVariant] = useState<AltmanVariant | "">(existing?.altman_variant ?? "");
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(() => Math.max(0, periods.findIndex(item =>
+    !!editPeriod && item.year === editPeriod.year && item.basis === editPeriod.basis && item.currency === editPeriod.currency)));
   const [replace, setReplace] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,6 +79,7 @@ function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?
   const original = manualPeriods(existing);
   const originalPeriod = (item: ManualPeriod) => original.find(row => row.year === item.year && row.basis === item.basis && row.currency === item.currency);
   const replacesInterval = periods.some(item => changedFiscalInterval(originalPeriod(item), item));
+  const suppliesDates = periods.some(item => addsFiscalDates(originalPeriod(item), item));
   function change(next: Partial<ManualPeriod>) {
     if (next.fiscalStart !== undefined || next.fiscalEnd !== undefined || next.month !== undefined) setReplace(false);
     setPeriods(rows => rows.map((row, index) => index === selected ? { ...row, ...next } : row));
@@ -98,6 +109,9 @@ function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?
         const old = originalPeriod(item);
         const newInterval = changedFiscalInterval(old, item);
         if (newInterval && !replace) throw new Error("Confirm the revised fiscal interval and the source of each figure before saving.");
+        if (addsFiscalDates(old, item) && (!replace || old?.source.trim() === item.source.trim()))
+          throw new Error("Add a filing reference for the verified exact dates and confirm the revision to preserve the prior period.");
+        if (item.fiscalStart && !item.fiscalEnd) throw new Error("Enter the exact fiscal end alongside the start date, or clear the start date.");
         const marketChanged = old ? old.market !== item.market || old.marketDate !== item.marketDate || old.marketSource !== item.marketSource : !!item.market;
         if (!newInterval && (old?.fiscalEnd && !item.fiscalEnd || old?.fiscalStart && !item.fiscalStart))
           throw new Error("Replace saved exact fiscal dates with documented dates for the revised period.");
@@ -159,6 +173,7 @@ function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?
     </div>
     <details className="panel-details">
       <summary>Exact fiscal dates</summary>
+      <p>Use dates supported by the financial source review. Record its locator in Filing reference. A month and year label alone leaves exact dates unknown.</p>
       <div className="meta-grid">
         <label>Fiscal period start<input type="date" value={period.fiscalStart} onChange={e => change({ fiscalStart: e.target.value })}/></label>
         <label>Fiscal period end<input type="date" value={period.fiscalEnd} onChange={e => {
@@ -187,7 +202,8 @@ function Manual({ catalog, existing, saved }: { catalog: FieldCatalog; existing?
     {replacesInterval && <p className="review-note">A changed fiscal interval replaces the saved period. Verify every amount and source against the new dates and clear any values outside that interval.</p>}
     <label className="checkbox"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)}/>
       {replacesInterval ? "Apply the reviewed fiscal interval and all entered figures, and archive the previous period."
-        : "Apply conflicting amounts as a revision and archive the previous period."}</label>
+        : suppliesDates ? "Apply the reviewed exact dates and archive the previous period." :
+          "Apply conflicting amounts as a revision and archive the previous period."}</label>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="form-actions"><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save and analyze"}</button></div>
   </form>;
@@ -196,7 +212,9 @@ type RowMap = Record<string, { sheet: string; row: number }>;
 type SheetColumns = Record<string, number[]>;
 const normalize = (value: string) => value.trim().toLowerCase().replaceAll(" ", "_");
 
-export function ImportDialog({ catalog, onClose, saved, existing }: { catalog: FieldCatalog; onClose: () => void; saved: (id: string, message?: string) => void; existing?: CompanyCase }) {
+export function ImportDialog({ catalog, onClose, saved, existing, editPeriod }: {
+  catalog: FieldCatalog; onClose: () => void; saved: (id: string, message?: string) => void; existing?: CompanyCase; editPeriod?: PeriodSelection;
+}) {
   const [tab, setTab] = useState<"manual" | "csv" | "excel" | "workbooks">(existing ? "manual" : "workbooks");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -258,7 +276,7 @@ export function ImportDialog({ catalog, onClose, saved, existing }: { catalog: F
       {([["workbooks", "Original workbooks"], ["csv", "CSV upload"], ["excel", "Excel manual mapping"], ["manual", "Manual entry"]] as const).map(([key, label]) =>
         <button type="button" key={key} aria-pressed={tab === key} disabled={busy} onClick={() => chooseTab(key)}>{label}</button>)}
     </div>}
-    {tab === "manual" ? <Manual catalog={catalog} existing={existing} saved={saved}/> : tab === "workbooks" ? <WorkbookForm catalog={catalog} saved={saved}/> :
+    {tab === "manual" ? <Manual catalog={catalog} existing={existing} saved={saved} editPeriod={editPeriod}/> : tab === "workbooks" ? <WorkbookForm catalog={catalog} saved={saved}/> :
       <form className="form-stack" onSubmit={submit}>
         <p>{tab === "csv" ? "Use one row per company and fiscal year. Include filing references and use ₹ crore." : "Upload a worksheet with fiscal years in rows, or map statement line items across sheets with years in columns."}</p>
         <div className="flex flex-wrap gap-3">

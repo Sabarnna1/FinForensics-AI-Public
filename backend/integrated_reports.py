@@ -14,7 +14,7 @@ from .document_contracts import ObjectId, ReviewedInput
 from .document_storage import DocumentError
 from .document_store import missing, timestamp
 from .integrated_contracts import (
-    IntegratedConsent, IntegratedEvidence, IntegratedPreview, IntegratedReportSummary, IntegratedReportVersion,
+    FiscalReconciliation, IntegratedConsent, IntegratedEvidence, IntegratedPreview, IntegratedReportSummary, IntegratedReportVersion,
     IntegratedReview, IntegratedScope, IntegratedStatus, SaveIntegrated, SynthesisResponse,
 )
 from .integrated_synthesis import VERSION, project, validate
@@ -146,6 +146,10 @@ def integrated_report_router(repository, synthesis, options):
     @router.post("/prepare", response_model=IntegratedEvidence, **options)
     def prepare(case_id: str, selection: IntegratedScope):
         return synthesis.current(case_id, selection)
+
+    @router.post("/reconcile", response_model=FiscalReconciliation, **options)
+    def reconcile(case_id: str, selection: IntegratedScope):
+        return synthesis.evidence.reconcile(case_id, selection)
 
     @router.post("/synthesis/preview", response_model=IntegratedPreview, **options)
     def preview(case_id: str, selection: IntegratedScope):

@@ -2745,6 +2745,58 @@
         "title": "DocumentDeletion",
         "type": "object"
       },
+      "DocumentMetadataPreview": {
+        "properties": {
+          "examined_pages": {
+            "title": "Examined Pages",
+            "type": "integer"
+          },
+          "generation_id": {
+            "title": "Generation Id",
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "method": {
+            "const": "native_metadata_headings_v1",
+            "default": "native_metadata_headings_v1",
+            "title": "Method",
+            "type": "string"
+          },
+          "original_sha256": {
+            "title": "Original Sha256",
+            "type": "string"
+          },
+          "page_limit_reached": {
+            "title": "Page Limit Reached",
+            "type": "boolean"
+          },
+          "scope_review": {
+            "title": "Scope Review",
+            "type": "integer"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataSuggestion"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "generation_id",
+          "manifest_sha256",
+          "original_sha256",
+          "scope_review",
+          "examined_pages",
+          "page_limit_reached",
+          "suggestions"
+        ],
+        "title": "DocumentMetadataPreview",
+        "type": "object"
+      },
       "DocumentPage": {
         "properties": {
           "filings": {
@@ -4583,6 +4635,114 @@
           "related_metrics"
         ],
         "title": "FinancialInterpretation",
+        "type": "object"
+      },
+      "FiscalReconciliation": {
+        "properties": {
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "filing_scope": {
+            "$ref": "#/components/schemas/ScopeReview"
+          },
+          "filing_version": {
+            "title": "Filing Version",
+            "type": "integer"
+          },
+          "financial_series": {
+            "title": "Financial Series",
+            "type": "string"
+          },
+          "financial_source": {
+            "title": "Financial Source",
+            "type": "string"
+          },
+          "financial_source_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Financial Source Fingerprint",
+            "type": "string"
+          },
+          "fiscal_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal End"
+          },
+          "fiscal_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Start"
+          },
+          "fiscal_year": {
+            "title": "Fiscal Year",
+            "type": "integer"
+          },
+          "issuer": {
+            "$ref": "#/components/schemas/IssuerLink"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "original_sha256": {
+            "title": "Original Sha256",
+            "type": "string"
+          },
+          "restated": {
+            "title": "Restated",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "compatible",
+              "financial_dates_missing",
+              "filing_scope_incomplete",
+              "period_mismatch",
+              "basis_mismatch",
+              "currency_mismatch"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "message",
+          "issuer",
+          "filing_version",
+          "original_sha256",
+          "filing_scope",
+          "financial_series",
+          "financial_source_fingerprint",
+          "fiscal_year",
+          "fiscal_start",
+          "fiscal_end",
+          "end_month",
+          "restated",
+          "financial_source"
+        ],
+        "title": "FiscalReconciliation",
         "type": "object"
       },
       "Health": {
@@ -7003,6 +7163,106 @@
         "title": "MarketEquity",
         "type": "object"
       },
+      "MetadataAnchor": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_sha256": {
+            "title": "Page Sha256",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "start",
+          "end",
+          "page_sha256",
+          "text"
+        ],
+        "title": "MetadataAnchor",
+        "type": "object"
+      },
+      "MetadataSuggestion": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataValue"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "field": {
+            "enum": [
+              "legal_issuer",
+              "document_type",
+              "fiscal_year",
+              "fiscal_start",
+              "fiscal_end",
+              "period_kind",
+              "reporting_basis",
+              "currency",
+              "amount_unit",
+              "publication_date",
+              "auditor_signing_date",
+              "filing_reference"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "explicit",
+              "corroborated",
+              "conflicting",
+              "missing"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "state",
+          "alternatives"
+        ],
+        "title": "MetadataSuggestion",
+        "type": "object"
+      },
+      "MetadataValue": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataAnchor"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "sources"
+        ],
+        "title": "MetadataValue",
+        "type": "object"
+      },
       "OperativeFiling": {
         "properties": {
           "as_of": {
@@ -8562,6 +8822,31 @@
             "title": "Confirmed",
             "type": "boolean"
           },
+          "expected_review": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Review"
+          },
+          "metadata_generation": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Generation"
+          },
           "scope": {
             "$ref": "#/components/schemas/FilingScope"
           }
@@ -9123,6 +9408,22 @@
             ],
             "title": "Basis"
           },
+          "cell": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cell"
+          },
+          "comparative": {
+            "default": false,
+            "title": "Comparative",
+            "type": "boolean"
+          },
           "currency": {
             "anyOf": [
               {
@@ -9145,6 +9446,18 @@
               }
             ],
             "title": "Fiscal End"
+          },
+          "fiscal_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Start"
           },
           "label": {
             "title": "Label",
@@ -11003,6 +11316,118 @@
           }
         },
         "summary": "Prepare",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/integrated/reconcile": {
+      "post": {
+        "operationId": "reconcile_api_cases__case_id__documents_integrated_reconcile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegratedScope"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalReconciliation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Reconcile",
         "tags": [
           "documents"
         ]
@@ -16141,6 +16566,119 @@
           }
         },
         "summary": "Review Location",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/cases/{case_id}/documents/{series_id}/versions/{version}/metadata-suggestions": {
+      "get": {
+        "operationId": "suggest_metadata_api_cases__case_id__documents__series_id__versions__version__metadata_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentMetadataPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Suggest Metadata",
         "tags": [
           "documents"
         ]

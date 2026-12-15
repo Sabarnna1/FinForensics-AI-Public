@@ -377,8 +377,9 @@ export default function Dashboard() {
               {tab === "inputs" && <StatementEvidence periods={statements} financial={catalog?.financial ?? {}} documented={catalog?.documented ?? {}}/>}
               {tab === "documents" && !synthetic && <DocumentsPanel key={active.id} caseId={active.id} cases={list}/>}
               {tab === "integrated" && <IntegratedPanel key={JSON.stringify([active.id, synthetic, active.analysis.series, start, period.year, revision])}
-                caseId={active.id} selection={{ synthetic, series: active.analysis.series,
-                  start: Math.max(start ?? availableYears[0], period.year - 2), end: period.year }}/>}
+                caseId={active.id} reviewFinancial={() => setDialog("edit")} reviewFiling={() => setTab("documents")}
+                selection={{ synthetic, series: active.analysis.series,
+                  start: Math.max(start ?? availableYears[0], period.year - 4), end: period.year }}/>}
               {tab === "ai" && <AnalystPanel key={JSON.stringify([active.id, synthetic, active.analysis.series, start, period.year, revision])}
                 caseId={active.id} company={active.case.company} selection={{ synthetic, series: active.analysis.series,
                   start: Math.max(start ?? availableYears[0], period.year - 2), end: period.year }}/>}
@@ -390,7 +391,9 @@ export default function Dashboard() {
         <footer><span>FinForensics AI</span><span>Research screening for Indian equities and IPOs</span></footer>
       </main>
     </div>
-    {catalog && (dialog === "import" || dialog === "edit" && active) && <ImportDialog catalog={catalog} onClose={() => setDialog(null)} saved={onSaved} existing={dialog === "edit" ? active?.case : undefined}/>}
+    {catalog && (dialog === "import" || dialog === "edit" && active) && <ImportDialog catalog={catalog} onClose={() => setDialog(null)} saved={onSaved}
+      existing={dialog === "edit" ? active?.case : undefined} editPeriod={dialog === "edit" && period ?
+        { year: period.year, basis: period.basis, currency: period.currency } : undefined}/>}
     {dialog === "digits" && active && period && <DigitsDialog id={active.id} years={availableYears} year={period.year} basis={period.basis} currency={period.currency}
       onClose={() => setDialog(null)} saved={result => {
         if (result.analysis.series === active.analysis.series) setDetail(result); else setRevision(value => value + 1);

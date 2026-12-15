@@ -1,6 +1,6 @@
 # FinForensics AI technical handover
 
-**Current implementation** Phase 2.1B, application version `0.3.0`
+**Current implementation** Phase 2.4D checkpoint and Phase 2.4E local review, application version `0.3.0`
 
 **Audience** A data engineer familiar with Python, SQL, PySpark, and ETL who is new to full-stack and LLM development  
 **Scope** The current repository implementation, its operating limits, and explicitly labelled future options. Paths are relative to the project root.
@@ -56,8 +56,9 @@ flowchart LR
 | Phase 2.2C signed local D2 release verification, applicability filtering and separate authority citations | Genuine admission, G-KNOW and G-LEGAL remain open. Independent rights and regulatory review is required. CARO and cash-flow authority acquisition are deferred. |
 | Phase 2.3 bounded D3 audit report readback, exact citations and expiring review, plus Phase 2.3A.2 opt-in documentary transport and single-use consent | Broader hosted acceptance beyond the two tested Infosys audit scopes, independent material-claim review, durable documentary reports and D1/D3 integration. [Phase 2.3A.2 implementation](docs/phase-2.3A.2-documentary-groq.md) |
 | Phase 2.3B issuer-disclosed risks and management-reported highlights with exact narrative readback | Wider prepared-section coverage, independent interpretation review, model prioritization quality and any live business-disclosure acceptance. [Phase 2.3B implementation](docs/phase-2.3B-business-disclosures.md) |
-| Phase 2.4 integrated evidence, consented review-required prose, local v8 reports and A4 PDF export | Phase 2.4 awaits checkpoint review. Primary v7 migration, genuine integrated inference, independently verified compatible dates and independent claims, financial and privacy reviews remain open. [Implementation and operating guide](docs/phase-2.4-integrated-investigation.md) |
-| Phase 2.4D shared source picker, action hierarchy, filing chronology presentation and responsive review surfaces | Phase 2.4E owns automatic metadata extraction and reconciliation. Genuine hosted acceptance and primary migration remain separately gated. [Frontend guide](docs/phase-2.4D-ui-standardization.md) |
+| Phase 2.4 integrated evidence, consented review-required prose, local v8 reports and A4 PDF export | Phase 2.4 is checkpointed. Primary v7 migration, genuine integrated inference, independently verified compatible dates and independent claims, financial and privacy reviews remain open. [Implementation and operating guide](docs/phase-2.4-integrated-investigation.md) |
+| Phase 2.4D shared source picker, action hierarchy, filing chronology presentation and responsive review surfaces | Checkpoint `70164fd7d311df26e4f5854e5cb7fa4de7c03ee4`. Backend CI reported 444 passed, nine expected skips and two warnings. Frontend checks passed. [Frontend guide](docs/phase-2.4D-ui-standardization.md) · [Checkpoint CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49491054407) |
+| Phase 2.4E source metadata and guided reconciliation | Local suggestions reuse verified native extraction and workbook headings. Operator review uses the existing scope and financial revision flows. Genuine Infosys financial period review, Packet F and the primary v8 migration remain gated. [Metadata guide](docs/phase-2.4E-metadata-reconciliation.md) |
 
 ### Technology stack and design rationale
 

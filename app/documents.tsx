@@ -13,6 +13,14 @@ type FilingVersion = Schema["FilingVersion"];
 type FilingHistory = Schema["FilingHistory"];
 type FilingScope = Schema["FilingScope"];
 type Operative = Schema["OperativeFiling"];
+type MetadataPreview = Schema["DocumentMetadataPreview"];
+
+const metadataNames: Record<Schema["MetadataSuggestion"]["field"], string> = {
+  legal_issuer: "Legal issuer", document_type: "Document type", fiscal_year: "Fiscal year", fiscal_start: "Fiscal start",
+  fiscal_end: "Fiscal end", period_kind: "Period type", reporting_basis: "Reporting basis", currency: "Currency",
+  amount_unit: "Amount unit", publication_date: "Publication date", auditor_signing_date: "Auditor signing date",
+  filing_reference: "Filing reference",
+};
 
 const kinds: Record<Schema["FilingIdentity"]["document_type"], string> = {
   annual_report: "Annual report", drhp: "DRHP", rhp: "RHP", prospectus: "Prospectus",
@@ -52,6 +60,92 @@ function ScopeFields({ scope }: { scope?: FilingScope }) {
     </select></label>
     <label>Currency<input name="currency" maxLength={3} pattern="[A-Za-z]{3}" placeholder="e.g. INR" defaultValue={scope?.currency ?? ""}/></label>
   </div>;
+}
+
+function ScopeReviewForm({ detail, route, busy, save }: {
+  detail: FilingDetail; route: string; busy: boolean;
+  save: (event: FormEvent<HTMLFormElement>, generation?: string) => void;
+}) {
+  const saved = detail.filing.scope;
+  const [preview, setPreview] = useState<MetadataPreview>();
+  const [draft, setDraft] = useState<FilingScope>(saved);
+  const [generation, setGeneration] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [formRevision, setFormRevision] = useState(0);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  async function find(form: HTMLFormElement) {
+    const entered = readScope(new FormData(form));
+    const abort = new AbortController();
+    controller.current = abort;
+    setError(""); setLoading(true);
+    try {
+      const result = await request<MetadataPreview>(route + "/metadata-suggestions", { signal: abort.signal });
+      if (abort.signal.aborted) return;
+      if (result.scope_review !== saved.review || result.original_sha256 !== detail.filing.sha256)
+        throw new Error("The filing changed. Reopen this version before applying suggestions.");
+      setPreview(result);
+      const value = (name: Schema["MetadataSuggestion"]["field"]) => {
+        const item = result.suggestions.find(suggestion => suggestion.field === name);
+        return item?.alternatives.length === 1 ? item.alternatives[0].value : undefined;
+      };
+      const issuer = value("legal_issuer");
+      const documentType = value("document_type");
+      const sourceConflict = result.suggestions.some(item => item.state === "conflicting" &&
+        ["legal_issuer", "document_type", "period_kind", "fiscal_year", "fiscal_start", "fiscal_end"].includes(item.field));
+      const differs = (["fiscal_start", "fiscal_end", "reporting_basis", "currency"] as const).some(field => {
+        const candidate = value(field);
+        return entered[field] && candidate && entered[field] !== candidate && !(field === "reporting_basis" && candidate === "Both");
+      });
+      if (sourceConflict || (issuer && issuer.toLowerCase() !== detail.issuer.legal_name.toLowerCase()) ||
+          (documentType && documentType !== detail.document_type) || value("period_kind") === "interim" || differs) return;
+      const proposed = { fiscal_start: entered.fiscal_start || value("fiscal_start"), fiscal_end: entered.fiscal_end || value("fiscal_end"),
+        reporting_basis: entered.reporting_basis || value("reporting_basis") as FilingScope["reporting_basis"],
+        currency: entered.currency || value("currency") };
+      if (proposed.fiscal_start && proposed.fiscal_end && proposed.fiscal_start > proposed.fiscal_end) return;
+      setDraft(proposed); setFormRevision(index => index + 1); setGeneration(result.generation_id);
+    } catch (reason) {
+      if (!abort.signal.aborted) setError(reason instanceof Error ? reason.message : "Metadata suggestions are unavailable.");
+    } finally { if (!abort.signal.aborted) setLoading(false); }
+  }
+
+  return <details className="document-review">
+    <summary>Correct reporting metadata</summary>
+    <p>Suggestions fill blank fields from reviewed native text. Check the original before saving. Historical availability is reviewed separately.</p>
+    <form onSubmit={event => save(event, generation)}>
+      <button type="button" className="button outline" disabled={busy || loading}
+        onClick={event => { if (event.currentTarget.form) void find(event.currentTarget.form); }}>Find metadata in reviewed PDF</button>
+      {loading && <p role="status">Checking reviewed source text…</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {preview && <>
+        <p role="status">Checked {preview.examined_pages} native pages{preview.page_limit_reached ? " (review limit reached)" : ""}. Compare the suggestions below with the registered scope.</p>
+        <dl className="document-list">
+          {preview.suggestions.filter(item => item.state !== "missing" ||
+            ["fiscal_start", "fiscal_end", "reporting_basis", "currency"].includes(item.field)).map(item => {
+            const existing = item.field === "legal_issuer" ? detail.issuer.legal_name : item.field === "document_type"
+              ? detail.document_type : saved[item.field as keyof FilingScope];
+            const differs = existing && item.alternatives.length > 0 && !item.alternatives.some(option =>
+              option.value.toLowerCase() === existing.toLowerCase() || item.field === "reporting_basis" && option.value === "Both");
+            return <div key={item.field} className="status-note">
+              <dt><strong>{metadataNames[item.field]}</strong> · {item.state === "missing" ? "No eligible source label" :
+                item.state === "conflicting" || differs ? "Conflict — review required" : item.state === "corroborated" ? "Multiple source anchors" : "Source suggestion"}</dt>
+              {item.alternatives.map(option => <dd key={option.value}>
+                <strong>{option.value === "annual_report" ? "Annual report" : option.value}</strong>
+                {option.sources.map(anchor => <p key={`${anchor.page}:${anchor.start}`}><small>Physical page {anchor.page}</small> · {anchor.text}</p>)}
+              </dd>)}
+            </div>;
+          })}
+        </dl>
+      </>}
+      <fieldset disabled={loading || busy} key={formRevision}>
+        <ScopeFields scope={draft}/>
+        <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed the corrected scope.</label>
+      </fieldset>
+      <button className="button primary" disabled={busy || loading}>Save scope review</button>
+    </form>
+  </details>;
 }
 
 function PublicationFields() {
@@ -180,11 +274,12 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
   }, [replace]);
   const selectedRoute = selected && `${base}/${selected.series_id}/versions/${selected.version}`;
 
-  function revise(event: FormEvent<HTMLFormElement>, type: "scope" | "events") {
+  function revise(event: FormEvent<HTMLFormElement>, type: "scope" | "events", generation?: string) {
     event.preventDefault();
     if (!selected || !selectedRoute) return;
     const data = new FormData(event.currentTarget);
-    const payload = type === "scope" ? { scope: readScope(data) } : {
+    const payload = type === "scope" ? { scope: readScope(data), expected_review: selected.scope.review,
+      ...(generation ? { metadata_generation: generation } : {}) } : {
       action: text(data, "eventAction"), publication: readPublication(data),
       corrects_event: text(data, "corrects") ? Number(data.get("corrects")) : null,
       withdrawal_event: text(data, "withdrawal") ? Number(data.get("withdrawal")) : null,
@@ -318,14 +413,8 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
           </div>
         </li>)}</ol>
         {selected.status === "registered" && <>
-          <details className="document-review" key={`scope-${selected.version}-${selected.scope.review}`}>
-            <summary>Correct reporting metadata</summary>
-            <form onSubmit={event => revise(event, "scope")}>
-              <ScopeFields scope={selected.scope}/>
-              <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed the corrected scope.</label>
-              <button className="button primary" disabled={!!busy}>Save scope review</button>
-            </form>
-          </details>
+          {detail && selectedRoute && <ScopeReviewForm key={selectedRoute + "/" + selected.scope.review}
+            route={selectedRoute} detail={detail} busy={!!busy} save={(event, generation) => revise(event, "scope", generation)}/>}
           <details className="document-review" key={`events-${selected.version}-${detail.events.length}`}>
             <summary>Record publication action or correction</summary>
             <form onSubmit={event => revise(event, "events")}>

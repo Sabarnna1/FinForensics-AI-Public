@@ -63,6 +63,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
   async function chooseFiles(picker, name, files) {
     const control = picker.getByRole("button", { name, exact: true });
     await visible(control);
+    await control.click({ trial: true });
     await control.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -431,11 +432,12 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await field("Cash flow from operations").fill("28");
     await dialog.getByText("Exact fiscal dates", { exact: true }).click();
     await field("Fiscal period end").fill("2025-03-31");
+    await field("Filing reference").fill("Reviewed synthetic FY2025 schedule, fiscal close heading");
     await dialog.getByText("Optional documented inputs", { exact: true }).click();
     await field("Total cash interest paid").fill("1200");
     await field("Total cash interest paid source unit").selectOption("lakhs");
     await field("Total cash interest paid source reference").fill("Synthetic financial note 8");
-    await dialog.getByRole("checkbox", { name: /Apply conflicting amounts/ }).check();
+    await dialog.getByRole("checkbox", { name: /Apply the reviewed exact dates/ }).check();
     await button("Save and analyze").click();
     await dialog.waitFor({ state: "hidden" });
     await button("Source figures").click();
@@ -839,8 +841,66 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     assert.equal(briefCount, 7);
     console.log("PASS PDF review, extraction, page provenance, activation across reload, as-of selection, original download, revocation and mobile layout");
 
+    const metadataPdf = syntheticPdf(550, ["Issuer: Synthetic QA Issuer Limited", "Annual Report 2025-26",
+      "Independent Auditor's Report", "To the Members of Synthetic QA Issuer Limited",
+      "Report on the Audit of the Standalone Financial Statements", "Opinion",
+      "We have audited the accompanying Standalone Financial Statements of Synthetic QA Issuer Limited as at March 31, 2026.",
+      "In our opinion the statements described above were fairly presented.", "Basis for Opinion",
+      "We conducted our audit in accordance with the applicable standards and remain independent.",
+      "For the financial year from 1 April 2025 to 31 March 2026", "Currency: INR", "Currency: USD"].join("\n"), 240);
+    await stageOriginal(metadataPdf);
+    await docField("Filing series label").fill("Synthetic fiscal metadata review");
+    assert.equal(await docField("Publication channel").isVisible(), false);
+    await documents.getByRole("checkbox", { name: /I reviewed the issuer/ }).check();
+    await docButton("Register PDF").click();
+    await visible(documents.getByText("Registered Synthetic fiscal metadata review, version 1."));
+    await docButton("Extract native text").click();
+    await visible(documents.getByText(/Completed · review required · 1 of 1 pages recorded/));
+    await documents.getByRole("checkbox", { name: "I reviewed coverage and page limitations" }).check();
+    await docButton("Activate generation").click();
+    await visible(documents.getByRole("status").filter({ hasText: /Active generation/ }));
+    await documents.getByText("Correct reporting metadata", { exact: true }).click();
+    await docButton("Find metadata in reviewed PDF").click();
+    await visible(documents.getByText(/Currency · Conflict/));
+    assert.equal(await docField("Fiscal start").inputValue(), "2025-04-01");
+    assert.equal(await docField("Fiscal end").inputValue(), "2026-03-31");
+    assert.equal(await docField("Currency").inputValue(), "");
+    await visible(documents.getByText(/Physical page 1/).first());
+    await captureView("metadata-suggestions", documents.getByText(/Currency · Conflict/));
+    await docField("Currency").fill("INR");
+    await documents.getByRole("checkbox", { name: "I reviewed the corrected scope." }).check();
+    await docButton("Save scope review").click();
+    await visible(documents.getByText("Recorded a new reporting metadata review."));
+    await docButton("Generate document structure").click();
+    await docButton("Prepare search passages").click();
+    await visible(documents.getByText(/Filing inspection only.*eligible passages/));
+
     await button("Integrated Investigation").click();
     const integrated = page.getByRole("region", {name: "Integrated investigation"});
+    const sourceChoice = integrated.getByLabel("Documentary filing", {exact: true});
+    await sourceChoice.selectOption({label: "Synthetic fiscal metadata review · v1"});
+    await integrated.getByRole("button", {name: "Prepare integrated evidence", exact: true}).click();
+    await visible(integrated.getByRole("heading", {name: "Review source compatibility"}));
+    await visible(integrated.getByText(/saved financial period needs exact dates/));
+    await captureView("fiscal-reconciliation", integrated.getByRole("heading", {name: "Review source compatibility"}));
+    await integrated.getByRole("button", {name: "Continue with financial evidence only"}).click();
+    await visible(integrated.getByRole("heading", {name: "Financial evidence only"}));
+    await integrated.getByRole("button", {name: "Prepare integrated evidence", exact: true}).click();
+    await integrated.getByRole("button", {name: "Edit financial period after review"}).click();
+    await dialog.getByText("Exact fiscal dates", {exact: true}).click();
+    await field("Fiscal period start").fill("2025-04-01");
+    await field("Fiscal period end").fill("2026-03-31");
+    await field("Filing reference").fill("Reviewed synthetic annual statement, schedule 1");
+    await dialog.getByRole("checkbox", {name: /Apply the reviewed exact dates/}).check();
+    await button("Save and analyze").click();
+    await dialog.waitFor({state: "hidden"});
+    await button("Integrated Investigation").click();
+    await sourceChoice.selectOption({label: "Synthetic fiscal metadata review · v1"});
+    await integrated.getByRole("button", {name: "Prepare integrated evidence", exact: true}).click();
+    await visible(integrated.getByRole("heading", {name: "Integrated evidence", exact: true}));
+    await captureView("reconciled-investigation", integrated.getByRole("heading", {name: "Integrated evidence", exact: true}));
+    console.log("PASS native metadata anchors, visible conflicts, correction, historical fields, reviewed date revision and integrated fallback at desktop and 390px");
+    await sourceChoice.selectOption("");
     await integrated.getByRole("button", {name: "Prepare integrated evidence", exact: true}).click();
     await visible(integrated.getByRole("heading", {name: "Financial evidence only"}));
     await visible(integrated.getByText("Hosted integrated synthesis is disabled."));
@@ -896,7 +956,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await button("Revision history").focus();
       await page.keyboard.press("Enter");
-      await visible(evidence.getByText("No archived versions for this selection."));
+      await visible(evidence.getByText(/Revision #/).first());
       await button("Benford & KS").click();
     }
     await button("Add financials").click();
@@ -925,6 +985,8 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await button("Import and analyze").click();
     await dialog.waitFor({ state: "hidden" });
     await visible(evidence.getByRole("heading", { name: "Synthetic CSV Research" }));
+    await button("Revision history").click();
+    await visible(evidence.getByText("No archived versions for this selection."));
     console.log("PASS general Excel file reselection, preview, mapping and save, plus CSV file import");
 
     const unexpected = pendingErrors.filter(([text, url]) =>
