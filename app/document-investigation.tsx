@@ -66,7 +66,7 @@ function ReviewForm({ observation, observations, busy, onReview }: {
             {other.summary_label} · passage {other.passage.ordinal}</label>)}
       </fieldset>
       <label className="document-check"><input type="checkbox" name="confirmed" required/>I checked the cited source and relevant qualifications.</label>
-      <button className="button" disabled={busy}>Record passage review</button>
+      <button className="button primary" disabled={busy}>Record passage review</button>
     </form>
   </details>;
 }
@@ -203,9 +203,9 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
         {mode === "historical" && <label>Cutoff<input type="date" value={cutoff} required onChange={event => { clear(); setCutoff(event.target.value); }}/></label>}
         <label>Preparation<select aria-label="Preparation" value={generation} onChange={event => { clear(); setGeneration(event.target.value as Scope["generation"]); }}>
           <option value="source_only">Offline source-only draft</option><option value="mock">Mock evidence selection</option></select></label>
-        <button className="button" disabled={busy || (!active && mode === "filing_inspection")}>Generate source draft</button>
+        <button className="button primary" disabled={busy || (!active && mode === "filing_inspection")}>Generate source draft</button>
       </form>
-      {busy && <p role="status">Verifying documentary evidence…</p>}
+      {busy && <p className="status-note" role="status">Verifying documentary evidence…</p>}
       {error && <p className="error-banner" role="alert">{error}</p>}
       {report && <>
         <h4>{report.state === "insufficient_evidence" ? "Insufficient evidence" :
@@ -264,7 +264,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
               <label className="document-check"><input type="checkbox" required/>I reviewed and accept the applicable data-use and retention conditions.</label>
               <p><a href="https://console.groq.com/docs/your-data" target="_blank" rel="noreferrer">Review Groq data controls</a></p>
               <label className="document-check"><input type="checkbox" required/>I approve one transmission of this exact request.</label>
-              <button className="button" disabled={busy}>Send one approved Groq request</button>
+              <button className="button primary" disabled={busy}>Send one approved Groq request</button>
             </form>}
           </div>}
         </details>
@@ -278,7 +278,7 @@ export function DocumentInvestigationPanel({ route, version, active }: { route: 
             {observation.business.explicit_impact && " · Explicit impact wording in source"}
             {report.preferred_ids.includes(observation.observation_id) &&
               ` · Selection rank ${report.preferred_ids.indexOf(observation.observation_id) + 1}`}</p>}
-          <blockquote style={{ whiteSpace: "pre-wrap" }}>{observation.passage.text}</blockquote>
+          <blockquote className="source-excerpt">{observation.passage.text}</blockquote>
           <details><summary>Exact citation binding</summary>
             <p>Issuer {report.source.issuer_id} · Original {report.source.original_sha256} · Generation {report.source.generation_id} · Manifest {report.source.manifest_sha256}</p>
             <p>Structure {report.source.structure_binding} · Corpus {report.corpus_id} · Chunk {observation.passage.chunk_id} · Content {observation.passage.content_sha256}</p>

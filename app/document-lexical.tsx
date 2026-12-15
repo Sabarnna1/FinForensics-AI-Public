@@ -191,7 +191,7 @@ export function DocumentLexicalPanel({ route, version, method, onMethodChange }:
       <label>Search terms<input value={query} maxLength={240} required disabled={busy} onChange={event => {
         setQuery(event.target.value); clearResult();
       }} /></label>
-      <button className="button" disabled={busy || !usable || !query.trim() || !ready?.source ||
+      <button className="button primary" disabled={busy || !usable || !query.trim() || !ready?.source ||
         semantic && ready.state !== "ready"}>Search passages</button>
     </form>
     <button className="button" disabled={busy || !usable || !prepareAllowed} onClick={() => {
@@ -200,7 +200,7 @@ export function DocumentLexicalPanel({ route, version, method, onMethodChange }:
     {semantic && ready?.state === "preparing" && !busy && <button className="button" onClick={() => {
       void run<Readiness>("status", selection, setReady);
     }}>Refresh embedding status</button>}
-    {(busy || ready?.state === "preparing") && <p role="status">{preparing || ready?.state === "preparing"
+    {(busy || ready?.state === "preparing") && <p className="status-note" role="status">{preparing || ready?.state === "preparing"
       ? "Preparing embeddings on the local CPU…" : "Checking documentary evidence…"}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
     {ready?.reason && ready.state !== "not_prepared" && <p role="status">{ready.reason}</p>}
@@ -219,7 +219,7 @@ export function DocumentLexicalPanel({ route, version, method, onMethodChange }:
       <p>{label(item.headings.at(-1)?.classification ?? "")} · Physical {item.spans.length === 1 ? "page " : "pages "}
         {item.spans.map(span => span.page).join(", ")}</p>
       {semantic && item.score != null && <p>Semantic similarity {item.score.toFixed(3)} · Review the exact passage before drawing conclusions.</p>}
-      <blockquote style={{ whiteSpace: "pre-wrap" }}>{item.text}</blockquote>
+      <blockquote className="source-excerpt">{item.text}</blockquote>
       <div className="document-inline">
         <button className="button" disabled={busy} onClick={() => inspect(item)}>Inspect passage source</button>
         <button className="button" disabled={busy} onClick={() => inspect(item, true)}>Download passage original</button>

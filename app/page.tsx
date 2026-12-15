@@ -217,7 +217,7 @@ export default function Dashboard() {
       <header className="topbar">
         <div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={13}/><strong>{title}</strong></div>
         <div className="top-actions">
-          <div className="segmented" aria-label="Dataset"><button aria-pressed={synthetic} onClick={() => dataset(true)}>Synthetic demo</button><button aria-pressed={!synthetic} onClick={() => dataset(false)}>My cases</button></div>
+          <div className="segmented" role="group" aria-label="Dataset"><button aria-pressed={synthetic} onClick={() => dataset(true)}>Synthetic demo</button><button aria-pressed={!synthetic} onClick={() => dataset(false)}>My cases</button></div>
           <button className="button primary" disabled={!catalog} onClick={() => setDialog("import")}><Icon name="plus"/>Add financials</button>
         </div>
       </header>
@@ -261,14 +261,15 @@ export default function Dashboard() {
                 {view === "overview" && <select aria-label="Company universe" value={universe} onChange={event => setUniverse(event.target.value)}><option value="">All companies</option><option value="Listed">Listed companies</option><option value="IPO">IPO candidates</option></select>}
                 <select aria-label="Review priority" value={risk} onChange={event => setRisk(event.target.value)}><option value="">All priorities</option>{PRIORITIES.map(priority => <option key={priority}>{priority}</option>)}</select>
               </div>
-              <div className="table-scroll"><table className="data-table screen-table">
+              <div className="table-scroll" role="region" aria-label="Company screening results" tabIndex={0}><table className="data-table screen-table">
                 <thead><tr><th>Company</th><th>Universe</th><th>Latest FY</th><th>Beneish M-Score</th>
                   <th aria-sort={descending ? "descending" : "ascending"}><button onClick={() => setDescending(value => !value)}>Review score <Icon name="down" size={14}/></button></th><th>Priority</th><th><span className="sr-only">Inspect</span></th></tr></thead>
                 <tbody>{visible.map(company => <tr key={company.id} className={company.id === activeId ? "selected" : ""}>
                   <th scope="row"><div className="issuer"><span className={"ticker-icon " + (company.universe === "IPO" ? "purple" : "")}>{company.symbol.slice(0,2)}</span>
                     <div><button onClick={() => select(company)}>{company.company}</button><small>{company.symbol} · {company.sector}</small></div></div></th>
                   <td><span className="pill neutral">{company.universe === "IPO" ? "IPO candidate" : "Listed"}</span></td>
-                  <td>FY {company.year}</td><td className={company.m_flagged ? "danger" : ""}><strong>{fixed(company.m_score, 3)}</strong></td>
+                  <td>FY {company.year}</td><td className={company.m_flagged ? "danger" : ""}><strong>{fixed(company.m_score, 3)}</strong>
+                    {company.m_flagged && <small>Flagged for review</small>}</td>
                   <td><div className={"score " + priorityTone(company.priority)}><strong>{company.review_score ?? "—"}</strong><span><i style={{ width: (company.review_score ?? 0) + "%" }}/></span></div></td>
                   <td><span className={"pill " + priorityTone(company.priority)}>{company.priority}</span></td>
                   <td><button className="icon-button" onClick={() => select(company)} aria-label={"Inspect " + company.company}><Icon name="chevron" size={16}/></button></td>

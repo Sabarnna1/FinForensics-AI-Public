@@ -61,6 +61,7 @@ try {
   writeFileSync(tsconfig, JSON.stringify({ extends: "../../tsconfig.json", compilerOptions: { incremental: false } }));
   const env = { ...process.env, FINFORENSICS_DB: resolve(temp, "browser.sqlite3"),
     PYTHON_DOTENV_DISABLED: "1", LLM_ENABLED: "true", LLM_PROVIDER: "mock", GROQ_API_KEY: "",
+    DOCUMENTARY_HOSTED_ENABLED: "false", INTEGRATED_HOSTED_ENABLED: "false",
     FINFORENSICS_SEMANTIC: semantic ? "1" : "0",
     FINFORENSICS_STAGING_TTL_SECONDS: "600", FINFORENSICS_CORS_ORIGINS: ui,
     FINFORENSICS_E2E_DIST: relative(project, resolve(temp, ".next")).split(sep).join("/"),

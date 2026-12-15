@@ -57,6 +57,7 @@ flowchart LR
 | Phase 2.3 bounded D3 audit report readback, exact citations and expiring review, plus Phase 2.3A.2 opt-in documentary transport and single-use consent | Broader hosted acceptance beyond the two tested Infosys audit scopes, independent material-claim review, durable documentary reports and D1/D3 integration. [Phase 2.3A.2 implementation](docs/phase-2.3A.2-documentary-groq.md) |
 | Phase 2.3B issuer-disclosed risks and management-reported highlights with exact narrative readback | Wider prepared-section coverage, independent interpretation review, model prioritization quality and any live business-disclosure acceptance. [Phase 2.3B implementation](docs/phase-2.3B-business-disclosures.md) |
 | Phase 2.4 integrated evidence, consented review-required prose, local v8 reports and A4 PDF export | Phase 2.4 awaits checkpoint review. Primary v7 migration, genuine integrated inference, independently verified compatible dates and independent claims, financial and privacy reviews remain open. [Implementation and operating guide](docs/phase-2.4-integrated-investigation.md) |
+| Phase 2.4D shared source picker, action hierarchy, filing chronology presentation and responsive review surfaces | Phase 2.4E owns automatic metadata extraction and reconciliation. Genuine hosted acceptance and primary migration remain separately gated. [Frontend guide](docs/phase-2.4D-ui-standardization.md) |
 
 ### Technology stack and design rationale
 

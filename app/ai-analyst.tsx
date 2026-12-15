@@ -89,7 +89,7 @@ function ReportHistory({ url, busy, access }: {
           <button type="button" className="button" disabled={busy || report.freshness === "withheld"}
             onClick={() => access(report.id)}>Open version</button>
           {confirm === report.id ? <>
-            <button type="button" className="button" disabled={busy} onClick={() => access(report.id, true)}>Confirm deletion</button>
+            <button type="button" className="button destructive" disabled={busy} onClick={() => access(report.id, true)}>Confirm deletion</button>
             <button type="button" className="button" disabled={busy} onClick={() => setConfirm(undefined)}>Cancel</button>
           </> : <button type="button" className="button" disabled={busy} onClick={() => setConfirm(report.id)}>Delete saved content</button>}
         </div>}
@@ -355,7 +355,7 @@ export function AnalystPanel({ caseId, company, selection }: {
         {sameGenerationMode && <button type="button" className="button" disabled={generationDisabled}
           onClick={() => void generate(true)}>Regenerate AI report</button>}
       </div>
-      {busy && <p role="status">Preparing and interpreting the selected financial evidence.</p>}
+      {busy && <p className="status-note" role="status">Preparing and interpreting the selected financial evidence.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {(error || status && !status.configured) && !fallback && <div><button type="button" className="button" disabled={working}
         onClick={() => void generateFallback()}>{fallbackBusy ? "Preparing deterministic report…" : "Show deterministic report"}</button></div>}
@@ -418,7 +418,8 @@ export function AnalystPanel({ caseId, company, selection }: {
           {report.report.freshness === "stale" && <p>This version reflects the evidence available at generation. Regenerate for the current investigation.</p>}
         </>}
         {result ? <>
-          <p role="status">AI-prioritized financial findings · {result.provider} · {result.duration_ms} ms</p>
+          <p className="status-note" role="status">AI-prioritized financial findings · {result.provider === "mock" ? "Mock provider" :
+            result.provider === "groq" ? "Hosted Groq" : result.provider} · {result.duration_ms} ms</p>
           <p>The AI selects findings from the available candidates. The application verifies their numerical claims and renders the wording.</p>
           <p>AI selections · {result.coverage.selected_candidates} / {result.coverage.available_candidates} available candidates</p>
         </> : <h4>Deterministic financial report</h4>}
@@ -427,8 +428,8 @@ export function AnalystPanel({ caseId, company, selection }: {
         <p>Investigation leads and hypotheses require analyst review.</p>
         <p>Document-level evidence has yet to be investigated. Review the deterministic evidence before using this brief.</p>
         <p>Fiscal years used · {report.evidence.years.join(", ")}</p>
-        <section><h4>Executive summary</h4><FindingView finding={report.brief.executive_summary} ledger={ledger}/></section>
-        {sections.map(([key, heading]) => report.brief[key].length > 0 && <section key={key}>
+        <section className="ui-card"><h4>Executive summary</h4><FindingView finding={report.brief.executive_summary} ledger={ledger}/></section>
+        {sections.map(([key, heading]) => report.brief[key].length > 0 && <section className="ui-card" key={key}>
           <h4>{heading}</h4>
           {report.brief[key].map((finding, index) => <FindingView key={index} finding={finding} ledger={ledger}/>)}
         </section>)}

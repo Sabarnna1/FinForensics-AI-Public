@@ -74,8 +74,8 @@ export function DocumentStructurePanel({ route, onInspect, onGenerated }: {
       {" "}{view.review_pages} flagged for review, {view.scan_pages} suspected scans, {view.empty_pages} empty, {view.failed_pages} failed.
       {" "}Gaps and unsupported layouts can hide disclosures.</p>}
     {view?.state === "stale" && <p>Prior locations are stale. Generate structure for the current scope.</p>}
-    {view && view.state !== "ready" && <button className="button" disabled={busy} onClick={()=>void load("POST")}>Generate document structure</button>}
-    {busy && <p role="status">Checking source and structure…</p>}
+    {view && view.state !== "ready" && <button className="button primary" disabled={busy} onClick={()=>void load("POST")}>Generate document structure</button>}
+    {busy && <p className="status-note" role="status">Checking source and structure…</p>}
     {view?.state === "ready" && <>
       <p>{view.item_count} source locations in this generation. Section end pages are candidate boundaries.</p>
       {view.warnings.map(w=><p key={w}>{w}</p>)}
@@ -90,7 +90,7 @@ export function DocumentStructurePanel({ route, onInspect, onGenerated }: {
         <h5>Source location #{selected.ordinal}</h5>
         <p>Physical p. {selected.page_number}{selected.end_page !== selected.page_number && "–" + selected.end_page}
         {selected.pdf_label && " · PDF label " + selected.pdf_label}{selected.parent && " · parent #" + selected.parent}</p>
-        <blockquote>{selected.source.text}</blockquote>
+        <blockquote className="source-excerpt">{selected.source.text}</blockquote>
         {selected.amount && <dl>{Object.entries({Row:selected.amount.row.text, Column:selected.amount.column.text,
           Basis:selected.amount.basis.text, Units:selected.amount.units.text, "Raw amount":selected.source.text,
           "Decimal (reported scale)":selected.amount.decimal_value}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
@@ -108,7 +108,7 @@ export function DocumentStructurePanel({ route, onInspect, onGenerated }: {
           selected.assessment !== "ambiguous" && <div>
             <label>Review note<input maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label>
             <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I compared this location and its context with the original PDF.</label>
-            <button className="button" disabled={busy || !confirmed || !note.trim()} onClick={()=>void review()}>Save location review</button>
+            <button className="button primary" disabled={busy || !confirmed || !note.trim()} onClick={()=>void review()}>Save location review</button>
           </div>}
       </div>}
     </>}

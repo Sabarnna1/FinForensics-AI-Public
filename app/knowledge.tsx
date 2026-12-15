@@ -110,17 +110,17 @@ export function KnowledgePanel({ base }: { base: string }) {
       <label>Authority search terms<input value={query} maxLength={240} required onChange={event => {
         clear(); setQuery(event.target.value);
       }}/></label>
-      <button className="button" disabled={busy || !query.trim()}>Search authority</button>
+      <button className="button primary" disabled={busy || !query.trim()}>Search authority</button>
     </form>}
-    {busy && <p role="status">Verifying authority and applicability…</p>}
-    {error && <p role="alert">{error}</p>}
+    {busy && <p className="status-note" role="status">Verifying authority and applicability…</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
     {result && <div role="status"><p>{result.state === "matches" ? "Verified source candidates. Relevance still requires review." : label(result.state)}</p>
       <ul>{result.decisions?.map(decision => <li key={decision.instrument}>{decision.instrument} · {label(decision.state)} · {decision.reason}</li>)}</ul>
     </div>}
     {result?.passages?.map(hit => <article key={hit.passage_id} className="document-card" style={{overflowWrap: "anywhere"}}>
       <h4>{hit.instrument} · {hit.edition} · {hit.citation.clause}</h4>
-      <blockquote style={{whiteSpace: "pre-wrap"}}>{hit.citation.excerpt}</blockquote>
-      {hit.related_passages.map(item => <blockquote key={item.clause} style={{whiteSpace: "pre-wrap"}}>{item.clause} · {item.excerpt}</blockquote>)}
+      <blockquote className="source-excerpt">{hit.citation.excerpt}</blockquote>
+      {hit.related_passages.map(item => <blockquote key={item.clause} className="source-excerpt">{item.clause} · {item.excerpt}</blockquote>)}
       <button className="button" disabled={busy} onClick={() => {
         setCitation(undefined);
         void run<Passage>("/citation", { context_id: context, corpus_id: result.corpus_id, passage_id: hit.passage_id }, setCitation);

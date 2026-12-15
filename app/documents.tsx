@@ -5,6 +5,7 @@ import { API, ApiError, json, request, upload, type Summary } from "./api";
 import type { components } from "./api.generated";
 import { DocumentExtractionPanel } from "./document-extraction";
 import { KnowledgePanel } from "./knowledge";
+import { FilePicker } from "./file-picker";
 
 type Schema = components["schemas"];
 type FilingDetail = Schema["FilingDetail"];
@@ -54,20 +55,29 @@ function ScopeFields({ scope }: { scope?: FilingScope }) {
 }
 
 function PublicationFields() {
+  const [channel, setChannel] = useState("local");
+  const [reviewed, setReviewed] = useState(false);
+  const attributable = channel !== "local";
   return <>
+    <p>Historical research needs a reviewed source, a first public availability date and an operative date. The publication date is optional.</p>
     <div className="document-fields">
-      <label>Publication channel<select name="channel" aria-label="Publication channel" defaultValue="local">
+      <label>Publication channel<select name="channel" aria-label="Publication channel" value={channel} onChange={event => {
+        setChannel(event.target.value);
+        if (event.target.value === "local") setReviewed(false);
+      }}>
         <option value="local">Local record, unverified</option><option value="issuer">Issuer</option>
         <option value="exchange">Exchange</option><option value="regulator">Regulator</option>
       </select></label>
-      <label>Source receipt<input name="receipt" maxLength={160} placeholder="Stable filing or attachment reference"/></label>
+      <label>Source receipt<input name="receipt" required={attributable} maxLength={160} placeholder="Stable filing or attachment reference"/></label>
       <label>Publication date<input name="publicationDate" type="date"/></label>
-      <label>First public availability<input name="availableOn" type="date"/></label>
-      <label>Operative date<input name="effectiveOn" type="date"/></label>
-      <label>Source reference<input name="source" maxLength={500} placeholder="Issuer notice, exchange receipt or official URL"/></label>
+      <label>First public availability<input name="availableOn" required={reviewed} type="date"/></label>
+      <label>Operative date<input name="effectiveOn" required={reviewed} type="date"/></label>
+      <label>Source reference<input name="source" required={reviewed} maxLength={500} placeholder="Issuer notice, exchange receipt or official URL"/></label>
     </div>
-    <label className="document-check"><input type="checkbox" name="reviewed"/>
+    <label className="document-check"><input type="checkbox" name="reviewed" checked={reviewed} disabled={!attributable}
+      onChange={event => setReviewed(event.target.checked)}/>
       I verified availability and operative dates against the recorded source.</label>
+    {!attributable && <p>Choose an issuer, exchange or regulator channel to record reviewed chronology.</p>}
   </>;
 }
 
@@ -88,6 +98,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
   const [history, setHistory] = useState<FilingHistory>();
   const [detail, setDetail] = useState<FilingDetail>();
   const inspectionHeading = useRef<HTMLHeadingElement>(null);
+  const uploadHeading = useRef<HTMLHeadingElement>(null);
   const [operative, setOperative] = useState<Operative>();
   const [replace, setReplace] = useState<FilingVersion>();
   const [issuerMode, setIssuerMode] = useState("new");
@@ -147,7 +158,13 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
         : { filing: { document_type: text(data, "documentType"), label: text(data, "filingLabel") } };
       const created = await request<FilingDetail>(`${base}/register`, json("POST", {
         upload_id: stage.upload_id, ...filing, scope: readScope(data), publication: readPublication(data), confirmed: checked(data, "confirmed"),
-      }));
+      })).catch(problem => {
+        if (problem instanceof ApiError && problem.code === "document_stage_expired") {
+          setStage(undefined);
+          throw new Error("The staged PDF is no longer available. Stage the selected file again and review its metadata.");
+        }
+        throw problem;
+      });
       setStage(undefined); setFile(undefined); setReplace(undefined);
       setNotice(`Registered ${created.label}, version ${created.filing.version}.`);
       await Promise.all([refresh(), inspect(created.filing.series_id, created.filing.version)]);
@@ -158,6 +175,9 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
   useEffect(() => {
     if (detail) inspectionHeading.current?.focus();
   }, [detail]);
+  useEffect(() => {
+    if (replace) uploadHeading.current?.focus();
+  }, [replace]);
   const selectedRoute = selected && `${base}/${selected.series_id}/versions/${selected.version}`;
 
   function revise(event: FormEvent<HTMLFormElement>, type: "scope" | "events") {
@@ -182,8 +202,8 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
     <div className="document-body">
       {error && <p className="error-banner" role="alert">{error}</p>}
       {migration && <p>Use a new local database for a trial. An existing database needs the explicit v3 migration.</p>}
-      {busy && <p role="status">{busy}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {busy && <p className="status-note" role="status">{busy}</p>}
+      {notice && <p className="status-note" role="status">{notice}</p>}
       {!page && !error && <p role="status">Loading documents…</p>}
       {page && !page.issuer && <form className="document-card" onSubmit={confirmIssuer}>
         <h4>Confirm legal issuer</h4>
@@ -201,17 +221,20 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
       </form>}
       {page?.issuer && <>
         <div className="document-card">
-          <h4>{replace ? `Replace ${page.filings.find(item => item.series_id === replace.series_id)?.label ?? "filing"} version ${replace.version}` : "Register a new filing"}</h4>
+          <h4 tabIndex={-1} ref={uploadHeading}>{replace ? `Replace ${page.filings.find(item => item.series_id === replace.series_id)?.label ?? "filing"} version ${replace.version}` : "Register a new filing"}</h4>
           {!stage ? <form onSubmit={event => {
             event.preventDefault();
             if (file) action("Uploading and checking PDF structure…", async () => setStage(await request<Schema["UploadPreview"]>(`${base}/stage`, upload(file))));
           }}>
-            <label>Original PDF<input type="file" accept="application/pdf,.pdf" required onChange={event => setFile(event.target.files?.[0])}/></label>
-            <p>Maximum {size(page.max_file_bytes)}. Upload stages a file for review.</p>
-            <button className="button primary" disabled={!file || !!busy}>Stage PDF</button>
-            {replace && <button type="button" className="button" onClick={() => setReplace(undefined)} disabled={!!busy}>Cancel replacement</button>}
+            <FilePicker title={replace ? "Replacement PDF" : "Original PDF"} accept="application/pdf,.pdf" formats="PDF"
+              files={file ? [file] : []} onFiles={files => { setFile(files[0]); setError(""); setNotice(""); }}
+              required maxBytes={page.max_file_bytes} disabled={!!busy} hint="Stage the selected file before registration."/>
+            <div className="form-actions">
+              {replace && <button type="button" className="button outline" onClick={() => setReplace(undefined)} disabled={!!busy}>Cancel replacement</button>}
+              <button className="button primary" disabled={!file || !!busy}>Stage PDF</button>
+            </div>
           </form> : <form onSubmit={register}>
-            <p><strong>Staged</strong> · {stage.display_filename} · {size(stage.byte_count)} · {stage.page_count} pages</p>
+            <p className="status-note" role="status"><strong>Staged</strong> · {stage.display_filename} · {size(stage.byte_count)} · {stage.page_count} pages</p>
             <p>Expires {new Date(stage.expires_at * 1000).toLocaleString()}.</p>
             {stage.existing_registrations.length > 0 && <p role="status">Exact bytes already registered in {stage.existing_registrations.length} filing version(s).</p>}
             <div className="document-fields">
@@ -222,15 +245,20 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
                 <label>Filing series label<input name="filingLabel" required maxLength={160} placeholder="e.g. FY2025 annual report"/></label>
               </>}
             </div>
-            <h5>Reporting scope</h5><p>Leave details blank if the filing has a different scope or you cannot verify the metadata.</p>
+            <h5>Reporting scope</h5><p>Optional for filing inspection. Integrated evidence requires matching verified fiscal dates, reporting basis and currency.</p>
             <ScopeFields scope={replace?.scope}/>
-            <h5>Publication evidence</h5><PublicationFields/>
+            <details className="ui-disclosure" onInvalid={event => { event.currentTarget.open = true; }}>
+              <summary>Historical chronology (optional)</summary>
+              <div className="ui-disclosure-body"><PublicationFields/></div>
+            </details>
             <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed the issuer, filing identity and metadata.</label>
-            <button className="button primary" disabled={!!busy}>Register PDF</button>
-            <button type="button" className="button" disabled={!!busy} onClick={() => action("Discarding staged file…", async () => {
-              await request<Schema["DiscardedUpload"]>(`${base}/stage/${stage.upload_id}`, { method: "DELETE" });
-              setStage(undefined); setFile(undefined);
-            })}>Discard stage</button>
+            <div className="form-actions">
+              <button type="button" className="button outline" disabled={!!busy} onClick={() => action("Discarding staged file…", async () => {
+                await request<Schema["DiscardedUpload"]>(`${base}/stage/${stage.upload_id}`, { method: "DELETE" });
+                setStage(undefined); setFile(undefined);
+              })}>Discard stage</button>
+              <button className="button primary" disabled={!!busy}>Register PDF</button>
+            </div>
           </form>}
         </div>
         <div className="document-card">
@@ -253,6 +281,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
       </>}
       {detail && history && selected && <div className="document-card">
         <h4 ref={inspectionHeading} tabIndex={-1}>{detail.label}</h4>
+        <p>Inspect a registered version below. An as-of check uses reviewed publication evidence to identify the operative filing on a historical date.</p>
         <form className="document-inline" onSubmit={event => {
           event.preventDefault();
           action("Checking publication eligibility…", async () => setOperative(await request<Operative>(`${base}/${selected.series_id}/operative?as_of=${at}`)));
@@ -294,7 +323,7 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
             <form onSubmit={event => revise(event, "scope")}>
               <ScopeFields scope={selected.scope}/>
               <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed the corrected scope.</label>
-              <button className="button" disabled={!!busy}>Save scope review</button>
+              <button className="button primary" disabled={!!busy}>Save scope review</button>
             </form>
           </details>
           <details className="document-review" key={`events-${selected.version}-${detail.events.length}`}>
@@ -307,12 +336,12 @@ export function DocumentsPanel({ caseId, cases }: { caseId: string; cases: Summa
               </div>
               <PublicationFields/>
               <label className="document-check"><input type="checkbox" name="confirmed" required/>I reviewed this action and its source.</label>
-              <button className="button" disabled={!!busy}>Save publication evidence</button>
+              <button className="button primary" disabled={!!busy}>Save publication evidence</button>
             </form>
           </details>
           <div className="document-inline">
             <a className="button" href={`${API}${selectedRoute}/original`}>Download original</a>
-            <button className="button" disabled={!!busy} onClick={() => {
+            <button className="button destructive" disabled={!!busy} onClick={() => {
               if (!window.confirm("Delete this registered version and revoke access to its original? Shared originals and backups may remain.")) return;
               action("Revoking document access…", async () => {
                 const deleted = await request<Schema["DocumentDeletion"]>(`${selectedRoute}`, { method: "DELETE" });

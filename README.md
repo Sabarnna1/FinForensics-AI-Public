@@ -196,6 +196,7 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [Database migration and recovery](docs/phase-1.3A-database.md)
 - [Caching and performance](docs/phase-1.3B-caching.md)
 - [Workbook staging](docs/phase-1.3C-staging.md)
+- [UI controls, source uploads and filing chronology](docs/phase-2.4D-ui-standardization.md)
 - [API contracts and CI](docs/phase-1.3D-api-contracts.md)
 - [Audit and performance](docs/phase-1.3E-audit-performance.md)
 - [Real-company release validation](docs/phase-1.4-validation.md)

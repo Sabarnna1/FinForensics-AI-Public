@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError, json, request, uploadBatch, type Basis, type CompanyMeta, type FieldCatalog, type StagedConfirmation, type StagedPreview, type Summary, type WorkbookBlock } from "./api";
-import { Icon } from "./icons";
+import { FilePicker, financialFileBytes } from "./file-picker";
 
 export const blankMeta: CompanyMeta = { company: "", symbol: "", universe: "Listed", sector: "" };
 export const reportingUnits = ["crores", "lakhs", "millions", "billions", "thousands", "units"];
@@ -37,34 +37,11 @@ export function WorkbookForm({ catalog, saved }: { catalog: FieldCatalog; saved:
   const [replace, setReplace] = useState(false);
   const [phase, setPhase] = useState<"ready" | "scanning" | "saving">("ready");
   const [confirmed, setConfirmed] = useState(false);
-  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
-  const chooseButton = useRef<HTMLButtonElement>(null);
   const autoCompany = useRef("");
-  const dragDepth = useRef(0);
   const previousUpload = useRef("");
   const busy = phase !== "ready";
   const selected = Object.values(selection).filter(item => item.selected);
-
-  function addFiles(additions: File[]) {
-    if (busy || !additions.length) return;
-    const updated = [...files];
-    for (const file of additions) {
-      if (!/\.(xlsx|xls)$/i.test(file.name) || !file.size || file.size > 5_000_000) {
-        setError(file.name + " must be a non-empty XLSX or XLS file no larger than 5 MB.");
-        return;
-      }
-      if (!updated.some(existing => existing.name === file.name && existing.size === file.size &&
-          existing.lastModified === file.lastModified)) updated.push(file);
-    }
-    if (updated.length > 12 || updated.reduce((total, file) => total + file.size, 0) > 25_000_000) {
-      setError("Select up to 12 workbooks with a combined size of 25 MB or less.");
-      return;
-    }
-    if (updated.length > files.length) void chosen(updated);
-    else setError("");
-  }
 
   async function chosen(files: File[]) {
     setFiles(files); setBlocks([]); setSelection({}); setUploadId(""); setError(""); setConfirmed(false);
@@ -121,56 +98,13 @@ export function WorkbookForm({ catalog, saved }: { catalog: FieldCatalog; saved:
   }
 
   return <form className="form-stack" onSubmit={submit}>
-    <section className={"workbook-upload" + (dragging ? " is-dragging" : "")} aria-labelledby="workbook-upload-heading"
-      onDragEnter={event => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        dragDepth.current++;
-        if (!busy) setDragging(true);
-      }}
-      onDragOver={event => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = busy ? "none" : "copy";
-      }}
-      onDragLeave={() => {
-        dragDepth.current = Math.max(0, dragDepth.current - 1);
-        if (!dragDepth.current) setDragging(false);
-      }}
-      onDrop={event => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault(); dragDepth.current = 0; setDragging(false);
-        addFiles(Array.from(event.dataTransfer.files));
-      }}>
-      <span className="workbook-upload-icon"><Icon name="upload" size={24}/></span>
-      <div className="workbook-upload-copy">
-        <h3 id="workbook-upload-heading">Original financial workbooks</h3>
-        <p id="workbook-upload-hint">Drag and drop XLSX or XLS files for one company. You can select Balance Sheet, Profit &amp; Loss and Cash Flow together.</p>
-      </div>
-      <input ref={fileInput} type="file" hidden multiple accept=".xlsx,.xls" disabled={busy} onChange={event => {
-        addFiles(Array.from(event.currentTarget.files ?? []));
-        event.currentTarget.value = "";
-      }}/>
-      <button ref={chooseButton} type="button" className="button primary workbook-choose" disabled={busy}
-        aria-describedby="workbook-upload-hint" onClick={() => fileInput.current?.click()}>Choose Excel Files</button>
-    </section>
-    {!!files.length && <div className="workbook-files">
-      <p><strong>{files.length} {files.length === 1 ? "file" : "files"} selected</strong></p>
-      <ul aria-label="Selected workbooks">{files.map((file, index) => <li key={file.name + file.size + file.lastModified}>
-        <span>{file.name}</span><button type="button" className="button outline" disabled={busy}
-          aria-label={"Remove " + file.name} onClick={() => {
-            const remaining = files.filter((_, position) => index !== position);
-            chooseButton.current?.focus();
-            void chosen(remaining);
-          }}>Remove</button>
-      </li>)}</ul>
-    </div>}
-    <p className="workbook-upload-status" role="status">
-      {phase === "scanning" ? "Checking workbook files and detecting statement blocks…" :
-        phase === "saving" ? "Saving mapped financial history…" :
-        blocks.length ? blocks.length + (blocks.length === 1 ? " statement block" : " statement blocks") +
-          " detected. Review the mappings below." : ""}
-    </p>
+    <FilePicker title="Original financial workbooks" accept=".xlsx,.xls" formats="XLSX or XLS"
+      files={files} onFiles={next => void chosen(next)} listLabel="Selected workbooks" multiple required
+      maxBytes={financialFileBytes} maxFiles={12} maxTotalBytes={25_000_000}
+      hint="Select balance sheet, profit and loss, and cash flow files for one company."
+      processing={phase === "scanning" ? "Uploading and previewing workbook files…" :
+        phase === "saving" ? "Saving mapped financial history…" : undefined}/>
+    {blocks.length > 0 && <p className="status-note" role="status">{blocks.length} {blocks.length === 1 ? "statement block" : "statement blocks"} detected. Review the mappings below.</p>}
     {blocks.length > 0 && <>
       <MetaFields value={meta} change={setMeta}/>
       <p>Review each source and confirm any inferred metadata. Unmapped fields stay unavailable.</p>

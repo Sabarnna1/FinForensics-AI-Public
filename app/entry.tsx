@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { API, json, request, upload, type AltmanVariant, type Basis, type CompanyCase, type CompanyMeta, type CompanyType, type Detail, type FieldCatalog, type Preview, type SaveCase, type Summary } from "./api";
 import { Icon } from "./icons";
+import { FilePicker, financialFileBytes } from "./file-picker";
 import { blankMeta, MetaFields, reportingUnits, WorkbookForm } from "./workbook";
 import type { components } from "./api.generated";
 
@@ -214,10 +215,12 @@ export function ImportDialog({ catalog, onClose, saved, existing }: { catalog: F
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadedRow, setLoadedRow] = useState(1);
+  const [fileActivity, setFileActivity] = useState("");
 
   function chooseTab(value: typeof tab) { setTab(value); setFile(null); setPreview(null); setError(""); }
   async function inspect(selected: File, sheet?: string, row = header) {
     setBusy(true);
+    setFileActivity("Uploading and previewing workbook…");
     setError("");
     setPreview(null);
     try {
@@ -227,13 +230,14 @@ export function ImportDialog({ catalog, onClose, saved, existing }: { catalog: F
       const keys = [...catalog.metadata, ...catalog.optional_metadata, ...Object.keys(catalog.financial)];
       const mapped = result.headers.flatMap((value, index) => keys.includes(normalize(value)) ? [[normalize(value), index]] : []);
       setColumns(Object.fromEntries(mapped));
-    } catch (error) { setError((error as Error).message); } finally { setBusy(false); }
+    } catch (error) { setError((error as Error).message); } finally { setBusy(false); setFileActivity(""); }
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!file) return;
+    if (busy || !file) return;
     setError("");
     setBusy(true);
+    setFileActivity("Importing financial statements…");
     try {
       const sheetNames = [...new Set(Object.values(fieldRows).map(item => item.sheet).filter(Boolean))];
       if (tab === "excel" && !preview) throw new Error("Preview the workbook before importing.");
@@ -246,7 +250,7 @@ export function ImportDialog({ catalog, onClose, saved, existing }: { catalog: F
       const endpoint = tab === "csv" ? "csv" : "excel";
       const entries = await request<Summary[]>("/api/import/" + endpoint + "?replace=" + replace, upload(file, tab === "excel" ? { mapping: JSON.stringify(mapping) } : {}));
       saved(entries[0].id);
-    } catch (error) { setError((error as Error).message); } finally { setBusy(false); }
+    } catch (error) { setError((error as Error).message); } finally { setBusy(false); setFileActivity(""); }
   }
 
   return <Modal title={existing ? "Edit financial statements" : "Add financial statements"} close={onClose}>
@@ -262,13 +266,15 @@ export function ImportDialog({ catalog, onClose, saved, existing }: { catalog: F
           <a className="button outline" download href={API + "/api/templates/financials.xlsx?blank=true"}><Icon name="download"/> Blank Excel template</a>
           <a className="text-link self-center" download href={API + "/api/templates/financials.xlsx"}>Excel example</a>
         </div>
-        <label className="file-field">Financial statements file<input required type="file" key={tab} disabled={busy} accept={tab === "csv" ? ".csv,text/csv" : ".xlsx,.xls"}
-          onChange={e => {
-            const chosen = e.target.files?.[0] ?? null;
+        <FilePicker title="Financial statements file" key={tab} files={file ? [file] : []} required
+          accept={tab === "csv" ? ".csv,text/csv" : ".xlsx,.xls"} formats={tab === "csv" ? "CSV" : "XLSX or XLS"}
+          maxBytes={financialFileBytes} processing={fileActivity} disabled={busy} onFiles={files => {
+            const chosen = files[0] ?? null;
             setFile(chosen); setPreview(null); setFieldRows({}); setSheetColumns({}); setError("");
             if (tab === "excel" && chosen) void inspect(chosen);
-          }}/></label>
+          }}/>
         {tab === "excel" && preview && <>
+          <p className="status-note" role="status">Workbook preview ready. Review the field mapping before importing.</p>
           <div className="meta-grid">
             <label>Layout<select value={layout} onChange={e => { setLayout(e.target.value as typeof layout); }}>
               <option value="table">One row per fiscal year</option><option value="statements">Line items across sheet rows</option>
@@ -383,7 +389,10 @@ export function DigitsDialog({ id, years, year, basis, currency, onClose, saved 
       <label className="checkbox"><input type="checkbox" checked={independent} onChange={e => setIndependent(e.target.checked)}/> These annual records do not overlap and were collected from the same population under comparable rules.</label>
     </div></details>}
     <label className="checkbox"><input type="checkbox" checked={eligible} onChange={e => setEligible(e.target.checked)}/> I reviewed this population for suitability and excluded IDs, repeated records and subtotals, and checked for cutoffs.</label>
-    <label className="file-field">Upload an amount CSV or Excel workbook<input type="file" disabled={busy} accept=".csv,.xlsx,.xls" onChange={e => void selectFile(e.target.files?.[0] ?? null)}/></label>
+    <FilePicker title="Amount CSV or Excel workbook" files={file ? [file] : []}
+      accept=".csv,.xlsx,.xls" formats="CSV, XLSX or XLS" maxBytes={financialFileBytes}
+      disabled={busy} processing={busy && file ? "Processing amount file…" : undefined}
+      onFiles={files => void selectFile(files[0] ?? null)}/>
     <a className="text-link" download href={API + "/api/templates/digits.csv"}>Download amount CSV template</a>
     {preview && <div className="meta-grid">
       <label>Worksheet<select aria-label="Worksheet" value={preview.sheet} onChange={e => void selectFile(file, e.target.value)}>{preview.sheets.map(sheet => <option key={sheet}>{sheet}</option>)}</select></label>

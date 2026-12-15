@@ -143,7 +143,7 @@ export function DocumentExtractionPanel({ route, filingVersion }: { route: strin
     {error && <p className="error-banner" role="alert">{error}</p>}
     {!jobs && !error && !migration && <p>Loading extraction history…</p>}
     {jobs && <div className="document-inline">
-      <button className="button" disabled={busy || jobs.some(item => item.state === "queued" || item.state === "running")}
+      <button className="button primary" disabled={busy || jobs.some(item => item.state === "queued" || item.state === "running")}
         onClick={() => void action(jobs.length ? "?reextract=true" : "")}>
         {!jobs.length ? "Extract native text" : jobs[0].state === "failed" || jobs[0].state === "cancelled"
           ? "Retry extraction" : "Start new extraction"}
@@ -155,7 +155,7 @@ export function DocumentExtractionPanel({ route, filingVersion }: { route: strin
       }}>{jobs?.map(item => <option key={item.id} value={item.id}>
         {new Date(item.created_at).toLocaleString()} · {generationLabel(item)}
       </option>)}</select></label>
-      <p role="status">{generationLabel(job)} · {job.processed} of {job.page_count} pages recorded
+      <p className="status-note" role="status">{generationLabel(job)} · {job.processed} of {job.page_count} pages recorded
         {" "}({Math.floor(100 * job.processed / job.page_count)}%){typeof elapsed === "number" ? ` · ${elapsed}s elapsed` : ""}</p>
       {job.error_code && <p>{errorLabels[job.error_code] ?? "Extraction needs review."}</p>}
       <p>{job.successfully_processed} processed · {job.text_pages} native · {job.review_pages} review · {job.scan_pages} suspected scans
@@ -169,7 +169,7 @@ export function DocumentExtractionPanel({ route, filingVersion }: { route: strin
         {job.state === "completed" && !job.active && job.text_pages > 0 && job.failed_pages === 0 && <>
           <label className="document-check"><input type="checkbox" checked={reviewed} disabled={busy}
             onChange={event => setReviewed(event.target.checked)}/>I reviewed coverage and page limitations</label>
-          <button className="button" disabled={busy || !reviewed}
+          <button className="button primary" disabled={busy || !reviewed}
             onClick={() => void action(`/${job.id}/activate?reviewed=true`)}>Activate generation</button>
         </>}
       </div>

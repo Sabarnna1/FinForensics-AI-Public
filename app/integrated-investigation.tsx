@@ -131,23 +131,30 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
   }
 
   return <section className="method-stack" aria-label="Integrated investigation">
-    <h2>Integrated investigation</h2>
-    <p>FY {selection.start}–{selection.end}. The selected financial series supplies deterministic evidence.
-      Choose a reviewed filing for compatible documentary evidence.</p>
-    {!selection.synthetic && <label>Documentary filing <select value={chosen} disabled={busy} onChange={event => {
-      setChosen(event.target.value); setPrepared(undefined); setSaved(undefined); setPreview(undefined); setTransient(undefined);
-    }}>
-      <option value="">Financial evidence only</option>
-      {filings.filter(item => item.latest_registered.extraction_status === "active").map(item =>
-        <option key={item.series_id} value={item.series_id}>{item.label} · v{item.latest_registered.version}</option>)}
-    </select></label>}
-    <div><button className="button" disabled={busy} onClick={() => void run(prepare)}>Prepare integrated evidence</button></div>
-    {busy && <p role="status">Working on the investigation…</p>}
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {saved && <p>Report version {saved.report.version} · {saved.report.id} · {saved.report.state.replaceAll("_", " ")}</p>}
+    <section className="ui-card" aria-label="Investigation scope">
+      <h2>Integrated investigation</h2>
+      <p>FY {selection.start}–{selection.end}. The selected financial series supplies deterministic evidence.
+        Choose a reviewed filing for compatible documentary evidence.</p>
+      {!selection.synthetic && <label className="ui-field">Documentary filing <select value={chosen} disabled={busy} onChange={event => {
+        setChosen(event.target.value); setPrepared(undefined); setSaved(undefined); setPreview(undefined); setTransient(undefined);
+      }}>
+        <option value="">Financial evidence only</option>
+        {filings.filter(item => item.latest_registered.extraction_status === "active").map(item =>
+          <option key={item.series_id} value={item.series_id}>{item.label} · v{item.latest_registered.version}</option>)}
+      </select></label>}
+      <div className="ui-action-row"><button className="button primary" disabled={busy} onClick={() => void run(prepare)}>Prepare integrated evidence</button></div>
+      {status && !status.storage_available && <p className="status-note">Report storage and PDF export require the authorized SQLite v8 migration.</p>}
+    </section>
+    {busy && <p className="status-note" role="status">Working on the investigation…</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {notice && <p className="status-note" role="status">{notice}</p>}
+    {saved && <div className="status-note">
+      <p>Report version {saved.report.version} · {saved.report.state === "current" ? "Current" :
+        saved.report.state === "stale_or_withheld" ? "Stale or withheld" : saved.report.state.replaceAll("_", " ")}</p>
+      <details><summary>Report identifier</summary><code>{saved.report.id}</code></details>
+    </div>}
     {evidence && <>
-      <article className="method-card">
+      <article className="ui-card">
         <h3>{evidence.state === "integrated" ? "Integrated evidence" :
           evidence.state === "financial_only" ? "Financial evidence only" : "Insufficient documentary evidence"}</h3>
         <p>{evidence.financial.company} · {evidence.financial.basis} · {evidence.financial.currency}</p>
@@ -159,15 +166,15 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
           <p>Provider usage: {(saved?.usage ?? transient?.usage)?.total_tokens} tokens</p>}
         <ul>{evidence.limitations.map(item => <li key={item}>{item}</li>)}</ul>
       </article>
-      <article className="method-card">
+      <article className="ui-card">
         <h3>D1 · Quantitative evidence</h3>
         <p>{evidence.findings.executive_summary.text} <small>[{evidence.findings.executive_summary.evidence_ids.join(", ")}]</small></p>
         {Object.entries(evidence.findings).filter(([, value]) => Array.isArray(value) && value.length > 0).map(([name, value]) =>
-          <details key={name}><summary>{name.replaceAll("_", " ")}</summary>
+          <details className="document-review" key={name}><summary>{name.replaceAll("_", " ")}</summary>
             {(value as Schema["CitedFinding"][]).map((item, index) =>
               <p key={index}>{item.text} <small>[{item.evidence_ids.join(", ")}]</small></p>)}
           </details>)}
-        <details><summary>Financial facts and citations</summary>
+        <details className="document-review"><summary>Financial facts and citations</summary>
           {evidence.financial.facts.map(fact => <div key={fact.id}><p><strong>{fact.id}</strong> · {fact.label} ·
             {" "}{fact.value == null ? "Unavailable" : fact.unit === "crores" ? formatRatio(fact.value, fact.unit) + " " + evidence.financial.currency
               : fact.unit === "KS D" || !fact.unit ? fixed(fact.value, 5) : formatRatio(fact.value, fact.unit)}
@@ -176,23 +183,23 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
               {" "}{source.sheet}!{source.cell} · {source.unit}</small></p>)}</div>)}
         </details>
       </article>
-      {evidence.documents.map(document => <article key={document.objective} className="method-card">
+      {evidence.documents.map(document => <article key={document.objective} className="ui-card">
         <h3>D3 · {objectives[document.objective ?? "audit_report_readback"]}</h3>
         <p>{document.coverage.chunks} eligible chunks · {document.observations.length} attributable excerpts</p>
         {document.limitations.map(item => <p key={item}>{item}</p>)}
-        {document.observations.map(item => <details key={item.observation_id}>
+        {document.observations.map(item => <details className="document-review" key={item.observation_id}>
           <summary>{item.summary_label}</summary>
-          <p className="document-native-text">{item.passage.text}</p>
-          <p className="document-native-text">Evidence {item.observation_id}</p>
+          <blockquote className="source-excerpt">{item.passage.text}</blockquote>
+          <p className="evidence-reference">Evidence {item.observation_id}</p>
           <ul>{item.passage.spans.map((span, index) => <li key={index}>
             Physical page {span.page} · native offsets {span.start}–{span.end}
           </li>)}</ul>
         </details>)}
       </article>)}
-      {claims?.map((claim, index) => <article className="method-card" key={index}>
+      {claims?.map((claim, index) => <article className="ui-card" key={index}>
         <h3>Analytical lead {index + 1} · review required</h3>
         {claim ? <>
-          <p>{claim.text}</p><p className="document-native-text">{claim.kind.replaceAll("_", " ")} ·
+          <p>{claim.text}</p><p className="evidence-reference">{claim.kind.replaceAll("_", " ")} ·
             {" "}{claim.relation.replaceAll("_", " ")} · {claim.evidence_ids.join(", ")}</p>
           {saved && <ReviewForm claim={claim} busy={busy} submit={(review) => run(async () => openSaved(
             await request(root + "/reports/" + saved.report.id + "/reviews", json("POST", { ...review, claim_index: index, confirmed: true }))))}/>}
@@ -202,37 +209,40 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
           {!!review.contrary_ids.length && <> · Contrary evidence {review.contrary_ids.join(" ")}</>}
         </p>)}
       </article>)}
-      <div>
+      <section className="ui-card" aria-label="Report actions and hosted synthesis">
+        <h3>Report actions</h3>
+        <div className="ui-action-row">
         {status?.storage_available && mode === "source_only" && <button className="button" disabled={busy}
           onClick={() => void run(async () => openSaved(await request(root + "/reports", json("POST", {
             scope: evidence.scope, fingerprint: evidence.fingerprint, confirmed: true, regenerate: !!saved,
           }))))}>{saved ? "Save a new source-only version" : "Save source-only report"}</button>}
-        {!status?.storage_available && <p>Report saving and PDF export require the authorized SQLite v8 migration.</p>}
         {status?.hosted_enabled && evidence.state === "integrated" &&
           <button className="button" disabled={busy} onClick={() => void run(previewRequest)}>Preview hosted synthesis</button>}
+        </div>
         {!status?.hosted_enabled && <p>Hosted integrated synthesis is disabled.</p>}
-      </div>
+      </section>
     </>}
-    {preview && <article className="method-card">
+    {preview && <article className="ui-card">
       <h3>Exact hosted request for approval</h3>
       <p>Groq · openai/gpt-oss-20b · strict schema · low reasoning · one attempt · {preview.timeout_seconds}s timeout</p>
       <p>{preview.budget.estimated_input_tokens} estimated input tokens · {preview.budget.completion_budget} completion cap</p>
-      <p className="document-native-text">SHA-256 {preview.body_sha256}</p>
-      <details open><summary>Exact outbound JSON</summary><pre className="document-native-text">{preview.outbound_json}</pre></details>
-      <label><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/>
+      <p className="evidence-reference">SHA-256 {preview.body_sha256}</p>
+      <details className="document-review" open><summary>Exact outbound JSON</summary><pre className="document-native-text">{preview.outbound_json}</pre></details>
+      <label className="checkbox"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/>
         {" "}I authorize this exact payload, confirm source-use clearance and account limits, and accept Groq data use and retention.</label>
-      {status?.storage_available && <label><input type="checkbox" checked={storeDraft} onChange={event => setStoreDraft(event.target.checked)}/>
+      {status?.storage_available && <label className="checkbox"><input type="checkbox" checked={storeDraft} onChange={event => setStoreDraft(event.target.checked)}/>
         {" "}Retain the generated draft and its evidence bindings locally.</label>}
-      {saved && <label><input type="checkbox" checked={regenerate} onChange={event => setRegenerate(event.target.checked)}/>
+      {saved && <label className="checkbox"><input type="checkbox" checked={regenerate} onChange={event => setRegenerate(event.target.checked)}/>
         {" "}Generate a new immutable version instead of reusing an exact report.</label>}
-      <div><button className="button" disabled={!consent || busy} onClick={() => void run(send)}>Authorize one request</button></div>
+      <div className="ui-action-row"><button className="button primary" disabled={!consent || busy} onClick={() => void run(send)}>Authorize one request</button></div>
     </article>}
-    {saved?.report.state === "current" && <div>
-      <label><input type="checkbox" checked={exportConfirmed} onChange={event => setExportConfirmed(event.target.checked)}/>
+    {saved?.report.state === "current" && <section className="ui-card" aria-label="Report export">
+      <h3>Report export</h3>
+      <label className="checkbox"><input type="checkbox" checked={exportConfirmed} onChange={event => setExportConfirmed(event.target.checked)}/>
         {" "}I have permission to export the saved financial information and source locators.</label>
-      <div><button className="button" disabled={!exportConfirmed || busy} onClick={() => void run(download)}>Download report PDF</button></div>
-      <details><summary>Manage saved content</summary><p>Erasure removes the saved draft and reviews from application access.</p>
-        <button className="button" disabled={busy} onClick={() => {
+      <div className="ui-action-row"><button className="button primary" disabled={!exportConfirmed || busy} onClick={() => void run(download)}>Download report PDF</button></div>
+      <details className="document-review"><summary>Manage saved content</summary><p>Erasure removes the saved draft and reviews from application access.</p>
+        <button className="button destructive" disabled={busy} onClick={() => {
           if (!window.confirm("Erase this saved report content and its review history?")) return;
           void run(async () => {
             await openSaved(await request(root + "/reports/" + saved.report.id + "/erase", json("POST", {confirmed: true})));
@@ -240,11 +250,11 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
           });
         }}>Erase saved content</button>
       </details>
-    </div>}
-    {status?.storage_available && <section aria-label="Integrated report history">
+    </section>}
+    {status?.storage_available && <section className="ui-card" aria-label="Integrated report history">
       <h3>Integrated report history</h3>
       {history.length === 0 && <p>No saved versions.</p>}
-      <ul>{history.map(item => <li key={item.id}><button className="button" disabled={busy}
+      <ul className="document-list">{history.map(item => <li key={item.id}><button className="button outline" disabled={busy}
         onClick={() => void run(async () => openSaved(await request(root + "/reports/" + item.id)))}>
         Open · {item.created_at} · v{item.version}{item.state === "erased" ? " · erased" : ""}
       </button></li>)}</ul>
@@ -258,8 +268,8 @@ export function IntegratedPanel({ caseId, selection }: { caseId: string; selecti
 }
 
 function ReviewForm({ claim, busy, submit }: { claim: Claim; busy: boolean; submit: (review: object) => Promise<void> }) {
-  return <details><summary>Record operator review</summary>
-    <form onSubmit={event => {
+  return <details className="ui-disclosure"><summary>Record operator review</summary>
+    <form className="form-stack ui-disclosure-body" onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
       const decision = values.get("decision");
@@ -272,7 +282,7 @@ function ReviewForm({ claim, busy, submit }: { claim: Claim; busy: boolean; subm
       <label>Reviewer name <input name="reviewer" required maxLength={80}/></label>
       <label>Rationale <input name="rationale" required maxLength={500}/></label>
       <label>Contrary evidence IDs (optional) <input name="contrary"/></label>
-      <div><button className="button" disabled={busy}>Save operator review</button></div>
+      <div className="ui-action-row"><button className="button primary" disabled={busy}>Save operator review</button></div>
     </form>
   </details>;
 }

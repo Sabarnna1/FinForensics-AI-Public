@@ -16,3 +16,10 @@ The [AI guide](docs/phase-2.0-llm.md) retains the sanitized evidence from earlie
 | Automate | Regenerated API contracts and extended disposable Python and headless Chrome regression. Ordinary regression has no access to genuine inference. |
 
 Agent model variant and actual reasoning effort were unlogged. The task prioritized reasoning about source identity, consent, data-loss and review boundaries. Earlier genuine Groq model settings belong to the application provider and are [recorded separately](docs/phase-2.0-llm.md). The competition weighting relayed in the brief remains reported rather than independently verified.
+
+### Phase 2.4D UI standardization
+
+- Starting checkpoint `05c7af8be2d295dc1206a5ba639b40cdae9d0a67`. Audited the financial, document and investigation surfaces. Found native picker and styled picker inconsistencies, hard-to-read nested mobile forms and publication fields occupying the ordinary upload view.
+- Built one controlled file picker, shared action and form styles, readable evidence excerpts and a separate optional chronology disclosure. Kept upload handoffs, exact payload consent and evidence gates at their existing boundaries. Inspected captured mobile screens and corrected space lost to repeated document card borders and padding.
+- Terminal checks covered TypeScript, production builds and OpenAPI drift. Headless Playwright/Chrome passed 24 final checkpoints plus a separate injected synthesis and revocation run. Compared private screenshots at desktop and 390 px and reconciled the v7 database and protected payload hashes from read-only/disposable checks. [UI guide and receipt locations](docs/phase-2.4D-ui-standardization.md)
+- Codex capabilities observed included workspace inspection, targeted edits, command-based verification, browser test changes and static screenshot review. The Codex model variant and reasoning effort were unlogged. The worktree awaits owner review. Phase 2.4E metadata extraction and reconciliation, genuine Packet F approval and primary migration remain separate.

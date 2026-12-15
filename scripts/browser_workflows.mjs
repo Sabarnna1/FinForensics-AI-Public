@@ -32,6 +32,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
   const pendingErrors = [];
   let previewCount = 0, savedCount = 0, briefCount = 0;
   let expectsBriefFailure = false;
+  let expectsExpiredPdfStage = false;
   page.on("pageerror", error => failures.push(error.message));
   page.on("console", message => {
     if (["warning", "error"].includes(message.type())) pendingErrors.push([message.text(), message.location().url]);
@@ -47,6 +48,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     if (path.endsWith("/ai-brief")) briefCount++;
     if (response.status() >= 400 && !(path === "/api/import/workbooks/confirm" && response.status() === 400) &&
         !(path.endsWith("/documents/stage") && response.status() === 422) &&
+        !(expectsExpiredPdfStage && path.endsWith("/documents/register") && response.status() === 410) &&
         !(expectsBriefFailure && briefGeneration.test(path) && response.status() === 502)) {
       failures.push(response.status() + " " + path);
     }
@@ -58,6 +60,27 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
   const evidence = page.getByRole("region", { name: "Company evidence" });
   const dialog = page.getByRole("dialog");
   const field = label => dialog.getByLabel(label, { exact: true });
+  async function chooseFiles(picker, name, files) {
+    const control = picker.getByRole("button", { name, exact: true });
+    await visible(control);
+    await control.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert.ok(await control.evaluate(node => document.activeElement === node));
+    assert.equal(await control.evaluate(node => getComputedStyle(node).outlineStyle), "solid");
+    const chooser = page.waitForEvent("filechooser");
+    await control.press("Enter");
+    await (await chooser).setFiles(files);
+  }
+  async function captureView(name, target) {
+    for (const [width, height] of [[1440, 900], [1366, 768], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await target.scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Overflow in ${name} at ${width}px`);
+      if (receipts) await page.screenshot({ path: resolve(receipts, `${name}-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
 
   async function download(locator, extension) {
     const next = page.waitForEvent("download");
@@ -77,6 +100,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     assert.equal((await context.request.get(ui + "/favicon.ico")).status(), 200);
     await visible(heading("Company screener"));
     await visible(page.locator(".screen-table tbody tr").first());
+    await captureView("financial-dashboard", heading("Company screener"));
     const first = await page.locator(".screen-table tbody tr").first().getByRole("rowheader").innerText();
     await button("Review score").click();
     assert.equal(await page.getByRole("columnheader", { name: "Review score" }).getAttribute("aria-sort"), "ascending");
@@ -97,15 +121,15 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
 
     await button("Add financials").click();
     await button("Original workbooks").click();
+    await captureView("financial-upload", dialog.getByRole("region", { name: "Original financial workbooks" }));
     let injectInvalid = false;
     await page.route("**/api/import/workbooks/confirm?*", async route => {
       if (!injectInvalid) return route.continue();
       injectInvalid = false;
       await route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), upload_id: "invalid-qa-id" }) });
     });
-    const chooser = page.waitForEvent("filechooser");
-    await button("Choose Excel Files").press("Enter");
-    await (await chooser).setFiles(workbookPaths.slice(0, 2));
+    const workbookPicker = dialog.getByRole("region", { name: "Original financial workbooks" });
+    await chooseFiles(workbookPicker, "Choose Files", workbookPaths.slice(0, 2));
     await visible(dialog.getByText(/statement blocks detected/));
     assert.equal(await dialog.getByRole("list", { name: "Selected workbooks" }).getByRole("listitem").count(), 2);
     await button("Remove " + basename(workbookPaths[1])).click();
@@ -375,8 +399,16 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       await field("Original amount unit").selectOption("units");
       await dialog.getByRole("checkbox", { name: /These annual records do not overlap/ }).check();
       await dialog.getByRole("checkbox", { name: /I reviewed this population/ }).check();
-      await field("Paste one amount per line").fill(Array.from({ length: 60 }, (_, i) =>
-        String((1.1 + (i * (year === 2025 ? 371 : 461) % 733) / 100) * 10 ** (i % 5))).join("\n"));
+      const amounts = Array.from({ length: 60 }, (_, i) =>
+        String((1.1 + (i * (year === 2025 ? 371 : 461) % 733) / 100) * 10 ** (i % 5))).join("\n");
+      if (year === 2025) {
+        const picker = dialog.getByRole("region", { name: "Amount CSV or Excel workbook" });
+        const csv = { name: "synthetic-amounts.csv", mimeType: "text/csv", buffer: Buffer.from("amount\n" + amounts) };
+        await chooseFiles(picker, "Choose File", csv);
+        await picker.getByRole("button", { name: "Remove synthetic-amounts.csv" }).click();
+        await visible(field("Paste one amount per line"));
+        await chooseFiles(picker, "Choose File", csv);
+      } else await field("Paste one amount per line").fill(amounts);
       await button("Run digit analysis").click();
       await dialog.waitFor({ state: "hidden" });
       await visible(evidence.getByText("Synthetic ledger " + year, { exact: true }));
@@ -447,27 +479,69 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await docField("Issuer legal name").fill("Synthetic QA Issuer Limited");
     await documents.getByRole("checkbox", { name: /I verified the legal entity/ }).check();
     await docButton("Confirm issuer").click();
-    await docField("Original PDF").setInputFiles({ name: "invalid.pdf", mimeType: "application/pdf", buffer: Buffer.from("Synthetic, invalid PDF") });
-    await docButton("Stage PDF").click();
+    const pdfPicker = () => documents.getByRole("region", { name: /^(Original|Replacement) PDF$/ });
+    await captureView("pdf-upload", pdfPicker());
+    await chooseFiles(pdfPicker(), "Choose File", { name: "invalid.txt", mimeType: "text/plain", buffer: Buffer.from("Invalid type") });
+    await visible(pdfPicker().getByRole("alert").filter({ hasText: /must be a non-empty PDF/ }));
+    assert.equal(await docButton("Stage PDF").isEnabled(), false);
+    await pdfPicker().evaluate(element => {
+      const transfer = new DataTransfer();
+      for (const filename of ["first.pdf", "second.pdf"]) transfer.items.add(new File(["fixture"], filename, { type: "application/pdf" }));
+      element.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    });
+    await visible(pdfPicker().getByRole("alert").filter({ hasText: "Select one file at a time." }));
+    assert.equal(await docButton("Stage PDF").isEnabled(), false);
+    const longName = "synthetic-" + "long-source-filename".repeat(6) + ".pdf";
+    await chooseFiles(pdfPicker(), "Choose File", { name: longName, mimeType: "application/pdf", buffer: Buffer.from("Synthetic, invalid PDF") });
+    await visible(pdfPicker().getByText(longName, { exact: true }));
+    await captureView("pdf-long-filename", pdfPicker());
+    let completeStage;
+    const heldStage = new Promise(resolve => { completeStage = resolve; });
+    await page.route("**/documents/stage", async route => { await heldStage; await route.continue(); }, { times: 1 });
+    try {
+      await docButton("Stage PDF").click();
+      await visible(documents.getByRole("status").filter({ hasText: /Uploading and checking PDF/ }));
+      assert.equal(await pdfPicker().getByRole("button", { name: "Replace File" }).isEnabled(), false);
+      assert.equal(await docButton("Stage PDF").isEnabled(), false);
+    } finally { completeStage(); }
     await visible(documents.getByRole("alert").filter({ hasText: /PDF signature/ }));
+    await pdfPicker().getByRole("button", { name: "Remove " + longName }).click();
+    assert.equal(await docButton("Stage PDF").isEnabled(), false);
 
     const stageOriginal = async buffer => {
-      await docField("Original PDF").setInputFiles({ name: "synthetic-original.pdf", mimeType: "application/pdf", buffer });
+      await chooseFiles(pdfPicker(), "Choose File", { name: "synthetic-original.pdf", mimeType: "application/pdf", buffer });
       await docButton("Stage PDF").click();
       await visible(documents.getByText("Staged", { exact: true }));
     };
     const confirmPdf = async (receipt, date) => {
       const form = documents.locator("form").filter({ has: button("Register PDF") });
+      await form.getByText("Historical chronology (optional)", { exact: true }).click();
       await docField("Publication channel", form).selectOption("exchange");
+      assert.equal(await docField("Source receipt", form).getAttribute("required"), "");
+      await form.getByRole("checkbox", { name: /I verified availability/ }).check();
+      for (const label of ["Source reference", "First public availability", "Operative date"]) {
+        assert.equal(await docField(label, form).getAttribute("required"), "");
+      }
       await docField("Source receipt", form).fill(receipt);
       await docField("Source reference", form).fill("Synthetic exchange release");
       for (const label of ["Publication date", "First public availability", "Operative date"]) await docField(label, form).fill(date);
-      await form.getByRole("checkbox", { name: /I verified availability/ }).check();
       await form.getByRole("checkbox", { name: /I reviewed the issuer/ }).check();
       await docButton("Register PDF").click();
     };
     const documentBytes = syntheticPdf();
     await stageOriginal(documentBytes);
+    assert.equal(await docField("Publication channel").isVisible(), false);
+    expectsExpiredPdfStage = true;
+    await page.route("**/documents/register", route => route.fulfill({
+      status: 410, headers: { "access-control-allow-origin": ui }, json: { code: "document_stage_expired", detail: "Synthetic expiry" },
+    }), { times: 1 });
+    await docField("Filing series label").fill("Synthetic expired stage");
+    await documents.getByRole("checkbox", { name: /I reviewed the issuer/ }).check();
+    await docButton("Register PDF").click();
+    await visible(documents.getByRole("alert").filter({ hasText: /Stage the selected file again/ }));
+    assert.equal(await docButton("Stage PDF").isEnabled(), true);
+    await docButton("Stage PDF").click();
+    await visible(documents.getByText("Staged", { exact: true }));
     await docField("Filing series label").fill("Synthetic FY2024 filing");
     await docField("Fiscal end").fill("2024-03-31");
     await confirmPdf("original-receipt", "2024-07-01");
@@ -477,10 +551,12 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await visible(documents.getByText(/Exact bytes already registered/));
     await docButton("Discard stage").click();
     await docButton("Register new version").click();
+    await visible(documents.getByRole("region", { name: "Replacement PDF" }));
     const plainText = "Synthetic operating cash flow 225.60 <b data-pdf-probe>untrusted content</b>";
     await stageOriginal(syntheticPdf(90, "Balance sheet\nParticulars\n" + plainText));
     await confirmPdf("amended-receipt", "2024-09-01");
     await visible(documents.getByText("Registered Synthetic FY2024 filing, version 2."));
+    console.log("PASS shared PDF picker, selection errors, wrapping, processing locks, replacement and conditional historical fields");
     await docButton("Extract native text").click();
     await visible(documents.getByText(/Completed · review required · 1 of 1 pages recorded/));
     await docButton("Inspect page").click();
@@ -823,9 +899,38 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       await visible(evidence.getByText("No archived versions for this selection."));
       await button("Benford & KS").click();
     }
+    await button("Add financials").click();
+    await button("Excel manual mapping").click();
+    const mappedPicker = dialog.getByRole("region", { name: "Financial statements file" });
+    const xlsx = await context.request.get(api + "/api/templates/financials.xlsx");
+    assert.equal(xlsx.status(), 200);
+    const workbook = { name: "synthetic-mapped-workbook.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await xlsx.body() };
+    await chooseFiles(mappedPicker, "Choose File", workbook);
+    await visible(dialog.getByRole("status").filter({ hasText: /Workbook preview ready/ }));
+    await mappedPicker.getByRole("button", { name: "Remove synthetic-mapped-workbook.xlsx" }).click();
+    assert.equal(await dialog.getByRole("button", { name: "Import and analyze" }).isEnabled(), false);
+    await chooseFiles(mappedPicker, "Choose File", workbook);
+    await visible(dialog.getByRole("status").filter({ hasText: /Workbook preview ready/ }));
+    await button("Import and analyze").click();
+    await dialog.waitFor({ state: "hidden" });
+    await visible(evidence.getByRole("heading", { name: "Vantara Infrastructure" }));
+
+    await button("Add financials").click();
+    await button("CSV upload").click();
+    const csvHeader = "symbol,company,universe,sector,fiscal_year,basis,currency,unit,source,revenue";
+    const csv = { name: "synthetic-manual.csv", mimeType: "text/csv", buffer: Buffer.from(
+      csvHeader + "\nCSV-UI,Synthetic CSV Research,Listed,Services,2026,Standalone,INR,crores,Synthetic test fixture,42\n") };
+    await chooseFiles(mappedPicker, "Choose File", csv);
+    await captureView("csv-upload", mappedPicker);
+    await button("Import and analyze").click();
+    await dialog.waitFor({ state: "hidden" });
+    await visible(evidence.getByRole("heading", { name: "Synthetic CSV Research" }));
+    console.log("PASS general Excel file reselection, preview, mapping and save, plus CSV file import");
+
     const unexpected = pendingErrors.filter(([text, url]) =>
       !(url.includes("/workbooks/confirm") && /400/.test(text)) &&
       !(url.endsWith("/documents/stage") && /422/.test(text)) &&
+      !(expectsExpiredPdfStage && url.endsWith("/documents/register") && /410/.test(text)) &&
       !(briefGeneration.test(url) && /502/.test(text)));
     assert.deepEqual([...failures, ...unexpected.map(([error, url]) => error + " " + url)], []);
     console.log("PASS desktop and 390px mobile layout, keyboard interaction, no unexpected console or network errors");
