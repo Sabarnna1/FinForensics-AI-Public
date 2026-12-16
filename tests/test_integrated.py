@@ -342,6 +342,104 @@ def test_integrated_missing_tokenizer_enforces_byte_budget(setup, tmp_path, monk
         brief_budget.offline_encoder.cache_clear()
 
 
+@pytest.mark.parametrize(("configured", "expected"), [(None, "low"), ("low", "low"), (" Medium ", "medium"), ("high", "high")])
+def test_integrated_reasoning_env_and_other_provider_payloads(monkeypatch, configured, expected):
+    if configured is None:
+        monkeypatch.delenv("INTEGRATED_REASONING_EFFORT", raising=False)
+    else:
+        monkeypatch.setenv("INTEGRATED_REASONING_EFFORT", configured)
+    settings = Settings.from_env()
+    assert settings.integrated_reasoning_effort == expected
+    assert completion_payload(settings, SYSTEM, "{}", FORMAT)["reasoning_effort"] == "low"
+
+
+def test_integrated_reasoning_consent_persistence_and_fallback(setup, monkeypatch, synthesis_test_tokenizer):
+    repo, (case, _, _), _ = setup
+    repo.migrate_integrated()
+    root = case + "/integrated"
+    sent = []
+    outcome = "stop"
+    usage = {"prompt_tokens": 50, "completion_tokens": 25, "total_tokens": 75,
+             "completion_tokens_details": {"reasoning_tokens": 15}}
+
+    def dispatch(request):
+        sent.append(request.content)
+        if outcome == "timeout":
+            raise httpx.ReadTimeout("simulated", request=request)
+        return reply(request, '{"claims":[]}', usage=usage, choices=[{
+            "finish_reason": outcome, "message": {"content": '{"claims":[]}'}}])
+
+    def client(settings):
+        return client_for(repo, llm_settings=settings, integrated_hosted=True,
+                          integrated_provider=GroqProvider(settings, transport=httpx.MockTransport(dispatch)))
+
+    def preview(client_):
+        return assert_response(client_.post(root + "/synthesis/preview", json=scope), 200)
+
+    def approve(p):
+        return {**consent(p), "fingerprint": p["fingerprint"], "store_draft": True}
+
+    with client(SETTINGS) as low:
+        _, scope = integrated_fixture(low, repo, case)
+        base = preview(low)
+        low_report = assert_response(low.post(root + "/synthesis", json=approve(base)), 200)["saved"]
+    monkeypatch.setenv("INTEGRATED_REASONING_EFFORT", "medium")
+    settings = replace(SETTINGS, integrated_reasoning_effort=Settings.from_env().integrated_reasoning_effort)
+    with client(settings) as medium:
+        changed = preview(medium)
+        assert medium.post(root + "/synthesis", json=approve(base)).status_code == 409
+        assert medium.post(root + "/synthesis", json={**approve(changed), "request_id": base["request_id"],
+                                                      "body_sha256": base["body_sha256"]}).status_code == 409
+        assert len(sent) == 1
+        assert json.loads(changed["outbound_json"]) == json.loads(base["outbound_json"]) | {"reasoning_effort": "medium"}
+        report = assert_response(medium.post(root + "/synthesis", json=approve(changed)), 200)["saved"]
+        assert report["report"]["id"] != low_report["report"]["id"] and report["reasoning_effort"] == "medium"
+        assert report["usage"]["total_tokens"] == 75 and report["usage"]["reasoning_tokens"] == 15
+        assert sent[-1] == changed["outbound_json"].encode()
+        for outcome, reason in (("length", "invalid_brief"), ("timeout", "provider_timeout")):
+            attempt = approve(preview(medium)) | {"regenerate": True}
+            count = len(sent)
+            failed = assert_response(medium.post(root + "/synthesis", json=attempt), 200)["synthesis"]
+            assert failed["mode"] == "source_only_fallback" and failed["reason"] == reason
+            assert failed["reasoning_effort"] == "medium" and len(sent) == count + 1
+            assert medium.post(root + "/synthesis", json=attempt).status_code == 409
+        assert len(assert_response(medium.get(root + "/reports"), 200)) == 2
+
+    with client(settings) as restarted:
+        repeat = preview(restarted)
+        assert repeat["outbound_json"] == changed["outbound_json"] and repeat["request_id"] == changed["request_id"]
+        reused = assert_response(restarted.post(root + "/synthesis", json=approve(repeat)), 200)["saved"]
+        assert reused["delivery"] == "reused" and reused["report"] == report["report"]
+        old = assert_response(restarted.get(root + "/reports/" + low_report["report"]["id"]), 200)
+        assert old["reasoning_effort"] == "low"
+        # Re-create the historical payload shape in the disposable store.
+        low_id = low_report["report"]["id"]
+        with closing(repo.connect()) as con, con:
+            legacy = json.loads(con.execute("SELECT payload FROM integrated_reports WHERE id=?", (low_id,)).fetchone()[0])
+            del legacy["reasoning_effort"]
+            payload = json.dumps(legacy)
+            con.execute("UPDATE integrated_reports SET payload=?,payload_hash=? WHERE id=?",
+                        (payload, sha256(payload.encode()).hexdigest(), low_id))
+        old = assert_response(restarted.get(root + "/reports/" + low_id), 200)
+        assert old["report"]["state"] == "current" and old["reasoning_effort"] is None
+    with client(replace(settings, integrated_reasoning_effort="high")) as high:
+        third = preview(high)
+        assert json.loads(third["outbound_json"])["reasoning_effort"] == "high"
+    assert len({p["request_id"] for p in (base, changed, third)}) == 3
+    assert len({p["body_sha256"] for p in (base, changed, third)}) == 3
+    assert len(sent) == 4
+
+    monkeypatch.setenv("INTEGRATED_REASONING_EFFORT", "unsupported")
+    invalid = replace(SETTINGS, integrated_reasoning_effort=Settings.from_env().integrated_reasoning_effort)
+    assert invalid.status().configured
+    with client(invalid) as disabled:
+        assert disabled.post(root + "/synthesis/preview", json=scope).status_code == 403
+        assert disabled.post(root + "/synthesis", json=approve(base)).status_code == 403
+        assert disabled.post(root + "/prepare", json=scope).status_code == 200
+    with pytest.raises(ValueError, match="Unsupported GPT-OSS reasoning effort"):
+        completion_payload(invalid, SYSTEM, "{}", FORMAT, reasoning_effort=invalid.integrated_reasoning_effort)
+
+
 @pytest.mark.parametrize(("metric", "excerpt", "framing", "prose"), [
     ("REC", "Management reports slower invoice processing, with collection after the fiscal cutoff.",
      "reported_development", "Could later receipts test collectability, and which earlier billing records explain the cash conversion gap?"),

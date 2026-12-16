@@ -5095,6 +5095,22 @@
             ],
             "title": "Provider"
           },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
           "report": {
             "$ref": "#/components/schemas/IntegratedReportSummary"
           },
@@ -10483,6 +10499,22 @@
               }
             ],
             "title": "Reason"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
           },
           "request_id": {
             "pattern": "^[0-9a-f]{64}$",

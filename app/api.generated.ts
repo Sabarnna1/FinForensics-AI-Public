@@ -2823,6 +2823,8 @@ export interface components {
             model?: string | null;
             /** Provider */
             provider?: string | null;
+            /** Reasoning Effort */
+            reasoning_effort?: ("low" | "medium" | "high") | null;
             report: components["schemas"]["IntegratedReportSummary"];
             /** Reviews */
             reviews?: components["schemas"]["ReviewRecord"][];
@@ -4501,6 +4503,8 @@ export interface components {
             provider?: "groq";
             /** Reason */
             reason?: string | null;
+            /** Reasoning Effort */
+            reasoning_effort?: ("low" | "medium" | "high") | null;
             /** Request Id */
             request_id: string;
             usage?: components["schemas"]["BriefUsage"] | null;

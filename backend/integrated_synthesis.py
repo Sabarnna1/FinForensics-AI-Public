@@ -16,7 +16,7 @@ from .brief_budget import compact_json, estimate
 from .brief_service import contains_credentials
 from .document_storage import DocumentError
 from .integrated_contracts import IntegratedEvidence, SynthesisClaim, SynthesisSelection
-from .providers import GROQ_URL, BriefError, GroqProvider, completion_payload, strict_format
+from .providers import GROQ_URL, REASONING_EFFORTS, BriefError, GroqProvider, completion_payload, strict_format
 from .report_service import digest
 
 # Saved reports retain this validation contract. Wire changes get a separate request identity.
@@ -160,7 +160,8 @@ class IntegratedSynthesis:
         s = briefs.settings
         self.settings = replace(s, retries=0, input_tokens=min(s.input_tokens, 5500),
                                 output_tokens=min(s.output_tokens, 1500), groq_request_tokens=min(s.groq_request_tokens, 7000))
-        self.enabled = enabled and s.status().configured and s.provider == "groq" and s.model == "openai/gpt-oss-20b" and s.response_mode == "strict_schema"
+        self.enabled = (enabled and s.status().configured and s.provider == "groq" and s.model == "openai/gpt-oss-20b"
+                        and s.response_mode == "strict_schema" and s.integrated_reasoning_effort in REASONING_EFFORTS)
         self.provider = provider or GroqProvider(self.settings)
         self.injected = provider is not None
         self.pending = OrderedDict()
@@ -177,7 +178,8 @@ class IntegratedSynthesis:
         budget = estimate(SYSTEM, user, self.settings, count, count, False, format_=FORMAT)
         if not budget.sendable:
             raise DocumentError(422, "integrated_budget", "The full packet does not fit the request budget. Select a narrower financial scope.")
-        body = compact_json(completion_payload(self.settings, SYSTEM, user, FORMAT))
+        body = compact_json(completion_payload(self.settings, SYSTEM, user, FORMAT,
+                                               reasoning_effort=self.settings.integrated_reasoning_effort))
         sha = sha256(body.encode()).hexdigest()
         return body, sha, digest(REQUEST_VERSION, evidence.fingerprint, sha, GROQ_URL, float(self.settings.timeout),
                                  self.settings.groq_tokens_per_minute, 1, budget.model_dump(mode="json")), budget, packet
@@ -232,7 +234,7 @@ class IntegratedSynthesis:
             usage = response.usage
         except BriefError as error:
             reason = error.code
-        current, (_, _, _, _, packet) = await run_in_threadpool(checked)
+        current, (body, _, _, _, packet) = await run_in_threadpool(checked)
         if reason is None:
             try:
                 if not isinstance(response.text, str) or contains_credentials(response.text, self.settings.api_key) or PRIVATE_PATH.search(response.text):
@@ -241,4 +243,5 @@ class IntegratedSynthesis:
             except (ValueError, ValidationError, RecursionError):
                 reason = "integrated_unverified_output"
         mode = "source_only_fallback" if reason else "injected_review_required" if self.injected else "hosted_review_required"
-        return dict(evidence=current, mode=mode, claims=claims, request_id=request, body_sha256=sha, usage=usage, reason=reason)
+        return dict(evidence=current, mode=mode, claims=claims, request_id=request, body_sha256=sha, usage=usage,
+                    reason=reason, reasoning_effort=json.loads(body)["reasoning_effort"])

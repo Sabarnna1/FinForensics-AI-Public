@@ -76,7 +76,8 @@ class IntegratedReports:
         if latest is None or latest["payload"] is None:
             return dict(report=self.summary(row, "erased"))
         return dict(report=self.summary(row, "current"), evidence=evidence, mode=data["mode"], claims=public_claims,
-                    reviews=reviews, usage=data["usage"], provider=data["provider"], model=data["model"])
+                    reviews=reviews, usage=data["usage"], provider=data["provider"], model=data["model"],
+                    reasoning_effort=data.get("reasoning_effort"))
 
     def keys(self, case, scope, fingerprint, request):
         mode = ("injected" if self.synthesis.injected else "hosted") if request else "source_only"
@@ -100,12 +101,15 @@ class IntegratedReports:
             raise DocumentError(409, "integrated_source_changed", "Prepare the current source packet before saving.")
         request = synthesis["request_id"] if synthesis else None
         stream, key = self.keys(case, scope, fingerprint, request)
-        payload = compact_json(dict(contract=REPORT_VERSION, synthesis_contract=VERSION, scope=scope.model_dump(mode="json"),
+        payload = dict(contract=REPORT_VERSION, synthesis_contract=VERSION, scope=scope.model_dump(mode="json"),
                     mode=synthesis["mode"] if synthesis else "source_only", request_id=request,
                     body_sha256=synthesis["body_sha256"] if synthesis else None,
                     provider="groq" if synthesis else None, model=self.synthesis.settings.model if synthesis else None,
                     claims=[c.model_dump(mode="json") for c in synthesis["claims"]] if synthesis else [],
-                    usage=synthesis["usage"].model_dump(mode="json") if synthesis and synthesis["usage"] else None))
+                    usage=synthesis["usage"].model_dump(mode="json") if synthesis and synthesis["usage"] else None)
+        if synthesis:
+            payload["reasoning_effort"] = synthesis["reasoning_effort"]
+        payload = compact_json(payload)
         if contains_credentials(payload, self.synthesis.settings.api_key):
             raise DocumentError(422, "integrated_restricted_payload", "Restricted material prevents saving this report.")
         id_, delivery = self.store.publish(case, stream, uuid4().hex, timestamp(), fingerprint, key,

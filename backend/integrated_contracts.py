@@ -105,6 +105,7 @@ class SynthesisResult(BaseModel):
     body_sha256: Digest
     provider: Literal["groq"] = "groq"
     model: Literal["openai/gpt-oss-20b"] = "openai/gpt-oss-20b"
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
     usage: BriefUsage | None = None
     reason: str | None = None
 
@@ -153,6 +154,7 @@ class IntegratedReportVersion(BaseModel):
     usage: BriefUsage | None = None
     provider: str | None = None
     model: str | None = None
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
 
 
 class SynthesisResponse(BaseModel):

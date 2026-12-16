@@ -17,6 +17,7 @@ from .brief_contracts import BriefDiagnostics, BriefStatus, BriefUsage, Financia
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 DEFAULT_MODEL = "openai/gpt-oss-20b"
 RESPONSE_MODES = {"strict_schema", "json_object"}
+REASONING_EFFORTS = {"low", "medium", "high"}
 
 
 class BriefError(Exception):
@@ -61,6 +62,7 @@ class Settings:
     groq_request_tokens: int = 7000
     groq_tokens_per_minute: int = 8000
     response_mode: str = "strict_schema"
+    integrated_reasoning_effort: str = "low"
 
     @property
     def request_target(self):
@@ -91,6 +93,7 @@ class Settings:
             groq_request_tokens=bounded("GROQ_MAX_REQUEST_TOKENS", 7000, 1500, 100000),
             groq_tokens_per_minute=bounded("GROQ_TOKENS_PER_MINUTE", 8000, 1500, 1000000),
             response_mode=os.getenv("GROQ_RESPONSE_MODE", "strict_schema").strip().lower(),
+            integrated_reasoning_effort=os.getenv("INTEGRATED_REASONING_EFFORT", "low").strip().lower(),
         )
 
     def status(self):
@@ -148,13 +151,15 @@ def response_format(mode):
     raise ValueError("Unsupported Groq response mode.")
 
 
-def completion_payload(settings, system, user, format_):
+def completion_payload(settings, system, user, format_, *, reasoning_effort="low"):
     payload = {
         "model": settings.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "max_completion_tokens": settings.completion_limit, "response_format": format_,
     }
     if settings.model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}:
-        payload["reasoning_effort"] = "low"
+        if reasoning_effort not in REASONING_EFFORTS:
+            raise ValueError("Unsupported GPT-OSS reasoning effort.")
+        payload["reasoning_effort"] = reasoning_effort
     return payload
 
 
