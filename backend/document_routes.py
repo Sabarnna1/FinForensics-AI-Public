@@ -1,7 +1,6 @@
 """Local-only typed routes for original issuer filings."""
 
 import asyncio
-import ipaddress
 from typing import Annotated
 from urllib.parse import quote
 
@@ -9,7 +8,7 @@ from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from python_multipart.multipart import parse_options_header
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import Headers, MutableHeaders, UploadFile
+from starlette.datastructures import Headers, UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import ClientDisconnect
 
@@ -42,40 +41,9 @@ UPLOAD_OVERHEAD = 16 * 1024
 UPLOAD_SECONDS = 60
 
 
-def is_document_path(path):
-    if "/documents" not in path:
-        return False
-    segments = path.split("/")
-    return len(segments) >= 5 and segments[1:3] == ["api", "cases"] and segments[4] == "documents"
-
-
 def document_error_response(error):
     return JSONResponse({"detail": str(error), "code": error.code}, status_code=error.status,
                         headers={"Cache-Control": "no-store"})
-
-
-class LocalDocumentAccess:
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not is_document_path(scope["path"]):
-            await self.app(scope, receive, send)
-            return
-        try:
-            local = scope.get("client") and ipaddress.ip_address(scope["client"][0]).is_loopback
-        except ValueError:
-            local = False
-        if not local:
-            await document_error_response(DocumentError(403, "document_local_only", "Documents are available only on the local API."))(scope, receive, send)
-            return
-
-        async def no_cache(message):
-            if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
-            await send(message)
-
-        await self.app(scope, receive, no_cache)
 
 
 async def bounded_body(request, limit, file_limit):

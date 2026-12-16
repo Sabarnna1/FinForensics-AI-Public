@@ -68,7 +68,7 @@ try {
     FINFORENSICS_E2E_TSCONFIG: relative(project, tsconfig).split(sep).join("/"),
     NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_BASE_PATH: "", FINFORENSICS_STATIC: "0", NEXT_TELEMETRY_DISABLED: "1" };
   const startBackend = (missingModel = false) => launch("API", python, ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
-    "--port", String(apiPort), "--no-access-log"], missingModel
+    "--port", String(apiPort), "--no-access-log", "--no-proxy-headers"], missingModel
     ? { ...env, FINFORENSICS_EMBEDDING_MODEL_DIR: resolve(temp, "unavailable-model") } : env);
   let backend = startBackend(semantic);
   await ready(api + "/api/health", backend);
@@ -83,6 +83,13 @@ try {
   const frontend = launch("Next", process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1",
     "--port", String(appPort)], env);
   await ready(ui, frontend);
+  for (const url of [ui, api + "/api/health"]) {
+    const headers = (await fetch(url)).headers;
+    assert.equal(headers.get("x-frame-options"), "DENY");
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+    assert.equal(headers.get("referrer-policy"), "no-referrer");
+  }
+  assert.equal((await fetch(api + "/api/health")).headers.get("cache-control"), "no-store");
   assert.deepEqual(await (await fetch(api + "/openapi.json")).json(), JSON.parse(readFileSync("docs/openapi.json", "utf8")));
   const config = process.env.FINFORENSICS_BROWSER_CHANNEL;
   browser = await chromium.launch(config === "chromium" ? { headless: true } : { headless: true, channel: config || "chrome" });

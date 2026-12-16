@@ -107,13 +107,13 @@ npm ci
 Start the backend in one CMD window:
 
 ```cmd
-.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
 Start the frontend in another CMD window, from the repository root:
 
 ```cmd
-npm run dev -- --hostname 127.0.0.1 --port 3000
+npm run dev
 ```
 
 | Service | Local URL |
@@ -122,7 +122,7 @@ npm run dev -- --hostname 127.0.0.1 --port 3000
 | API documentation | http://127.0.0.1:8000/docs |
 | Health check | http://127.0.0.1:8000/api/health |
 
-The repository is currently private; cloning requires authorised access. Default financial workflows work without an API key. AI interpretation is disabled by default. Copy `.env.example` to `.env` and follow the [AI setup guide](docs/phase-2.0-llm.md) to enable it. Never commit credentials.
+The repository is private and cloning requires authorised access. The supported release uses a single trusted local operator and loopback-only services. Hosted inference is off by default and source-only investigation needs no API key. See the [security, startup and recovery runbook](docs/phase-3.0-security-release-readiness.md) and the [synthetic demonstration](docs/phase-2.5-evaluation.md#start-the-disposable-demonstration). The [AI setup guide](docs/phase-2.0-llm.md) explains separate provider configuration and consent. Keep credentials local.
 
 ## Analysis workflow
 

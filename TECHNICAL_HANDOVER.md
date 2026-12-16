@@ -118,7 +118,7 @@ FinForensics-AI/
 ├── scripts/                Offline contract generation and synthetic benchmark harnesses
 ├── references/             Private coursework and sample_imports/, ignored by Git
 ├── data/                   Default local SQLite location, created when needed
-├── .github/workflows/      test.yml and manual deploy-pages.yml
+├── .github/workflows/      test.yml and disabled public release workflow
 ├── .openai/hosting.json    Static artifact directory declaration for Sites
 ├── .env.example            Public configuration template without secrets
 ├── .gitignore              Local data, dependencies and build exclusions
@@ -575,7 +575,7 @@ npm ci
 
 ```cmd
 cd /d E:\AI-Projects\FinForensics-AI
-.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
 ### Frontend launch or restart in terminal 2
@@ -633,10 +633,10 @@ npm run test:e2e
 
 ### What is in the code today
 
-- Local commands bind both services to loopback. The API validates local Host headers and checks browser write origins separately from CORS. These controls do not provide authentication or per-case authorization. Originless terminal tools can access the loopback API.
+- Local commands bind both services to loopback. The API requires a local peer on all routes, rejects proxy headers and checks Host and browser write origins. The single operator has workspace access through the UI and direct API. Domain scope checks bind the evidence, source and report identities. Authentication and tenant authorization are outside the local trust model.
 - Imports check types, numeric values, payload counts and bounded workbook structure. FastAPI limits each request to 26,000,000 bytes including framing. Pydantic models define canonical data shapes. SQL parameters bind IDs and payloads. Ordered aliases and explicit user confirmation reduce accidental scope mixing.
 - CSV and XLSX exports guard formula-like string prefixes. Input files are parsed locally. Raw uploaded financial files are not preserved as files, but normalized data, provenance, prior statements and submitted digit amounts remain in the local database. The SQLite file is not application-encrypted.
-- Git ignores `references/`, `*.sqlite*`, and local `.env*` files except `.env.example`. This protects the normal local paths from routine commits. Custom database filenames and secrets in other paths still need appropriate handling. The runtime has no model or financial-data network integration.
+- Git ignores `references/`, `*.sqlite*`, and local `.env*` files except `.env.example`. Keep custom data paths outside web assets and review the exact release inventory. Hosted generation is separately consent-gated and disabled by default.
 
 ### Current bottlenecks
 
@@ -654,7 +654,7 @@ npm run test:e2e
 | Managed Python/container service with a persistent volume | A small private pilot could use one instance and place `FINFORENSICS_DB` on the mounted volume. For example, Render’s persistent disk is attached to one service instance, which limits horizontal replicas and deployment options. Ephemeral container storage loses local database changes. [Render persistent disks](https://render.com/docs/disks) |
 | Scaled multiuser deployment | Move cases and revisions to a managed relational store such as PostgreSQL with migrations, ownership columns and indexed period metadata. Consider object storage for deliberate source-file retention and a job worker/queue for imports and analysis. This changes the repository and operating model. No such components are delivered. |
 
-The existing `.github/workflows/deploy-pages.yml` runs only by explicit dispatch on the default branch. It requires the HTTPS API origin as an input, runs backend tests, builds the frontend with Pages’ base path, and uploads `out/`. FastAPI provisioning is separate. `.openai/hosting.json` also declares `out/` as the static artifact. Public service deployment is unverified. No Dockerfile, production reverse-proxy config or infrastructure definition is present.
+The former Pages workflow has no deployment job or permissions. Backend and frontend start only in local operator mode. Protected hosted and synthetic public modes require separately reviewed and tested boundaries. [Phase 3.0 runbook and release gates](docs/phase-3.0-security-release-readiness.md)
 
 For a shared production rollout, design HTTPS termination, identity and authorization for case reads, writes, downloads and digit data. Use a public synthetic-only route or separate demo backend if needed. Apply request limits at the proxy before multipart parsing, suitable timeouts, operational logging without statement contents, rate limits, health/readiness probes, monitoring, storage encryption and recoverable backups. Define a tested cutover and rollback before changing storage. Supply allowed CORS origins and frontend API origin explicitly. Run smoke tests against the built artifact and intended API.
 

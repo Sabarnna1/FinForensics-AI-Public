@@ -86,7 +86,7 @@ $env:FINFORENSICS_DB='data/checkpoints/phase25/demo-run/evaluation.sqlite3'
 $env:LLM_ENABLED='false'
 $env:INTEGRATED_HOSTED_ENABLED='false'
 $env:DOCUMENTARY_HOSTED_ENABLED='false'
-.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
 In a second terminal set `NEXT_PUBLIC_API_URL` to `http://127.0.0.1:8000` and run `npm.cmd run dev`. In **My cases** open **Synthetic Eval Fenwick Components**. Compare FY2025 and FY2026, inspect the leverage and working-capital values, open the registered filing in **Documents**, and search `refinancing debt repayment`. Inspect the cited page, then open **Integrated Investigation** and select the reviewed filing. Show the conditional risk and contingency plan, unresolved relationship and the existing report in **Integrated report history**. Confirm export permission for the synthetic fixture and download the offline PDF. Restart the API and reopen that version. Use **Synthetic Eval Briar Tools** to demonstrate period mismatch and financial-only fallback. Use the generated CSV and PDF for upload practice in a separate disposable database or follow the existing workbook upload and registration guide. Hosted mode is optional and requires separate consent. The pre-existing genuine-hosted synthetic draft can be shown locally from its authorized private acceptance copy with its provenance, review-required label and no live call. It is outside the reproducible source-only dataset. Press Ctrl+C in each server terminal to stop the demo.

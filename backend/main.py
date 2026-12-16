@@ -5,14 +5,13 @@ import zipfile
 import logging
 import asyncio
 from contextlib import asynccontextmanager, suppress
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from typing import Annotated
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -39,11 +38,11 @@ from .analysis import Issue, MESSAGES, analyze, history_series, statement_digits
 from .caching import AnalysisCache, statement_content
 from .demo import demo_cases
 from .imports import csv_cases, csv_digit_values, excel_cases, excel_digit_values, preview_excel
-from .local_access import BrowserWriteOrigin
+from .local_access import BrowserWriteOrigin, LocalOperatorAccess, SecurityResponseHeaders, is_document_path, loopback_origins
 from .models import COLUMNS, DOCUMENTED_FIELDS, FIELDS, METADATA, OPTIONAL_METADATA, CompanyCase, DigitSample, non_finite_amount
 from .store import PeriodConflict, Repository, case_id, read_sample
 from .store_schema import DatabaseError, sqlite
-from .document_routes import LocalDocumentAccess, document_error_response, document_router, is_document_path
+from .document_routes import document_error_response, document_router
 from .document_storage import DocumentError, DocumentLimits
 from .document_store import DocumentStore
 from .document_extraction import DocumentExtraction
@@ -162,7 +161,13 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
                llm_settings=None, brief_provider=None, document_limits=None, embedding_runtime=None,
                knowledge_factory=Knowledge.from_env, documentary_hosted=None, documentary_provider=None,
                integrated_hosted=None, integrated_provider=None):
+    if os.getenv("FINFORENSICS_RELEASE_MODE", "local").strip().lower() != "local":
+        raise ValueError("Only the local operator release mode is enabled.")
+    origins = loopback_origins(os.getenv("FINFORENSICS_CORS_ORIGINS", DEFAULT_ORIGINS))
     repository = Repository(database_path or os.getenv("FINFORENSICS_DB", "data/finforensics.sqlite3"))
+    project = Path(__file__).resolve().parents[1]
+    if any(repository.path.is_relative_to(project / directory) for directory in ("public", "out", ".next")):
+        raise ValueError("The workspace database must be outside web-served directories.")
     cache = AnalysisCache(cache_enabled)
     staging = WorkbookStaging(staging_limits or StagingLimits.from_env())
     llm_settings = llm_settings or Settings.from_env()
@@ -211,14 +216,14 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
 
     application = FastAPI(title="FinForensics AI", version="0.3.0", lifespan=lifespan, max_body_size=REQUEST_LIMIT)
     application.state.analysis_cache = cache
-    origins = [origin.strip() for origin in os.getenv("FINFORENSICS_CORS_ORIGINS", DEFAULT_ORIGINS).split(",") if origin.strip()]
     if allowed_hosts is None:
         allowed_hosts = ["localhost", "127.0.0.1"] + (["testserver"] if database_path is not None else [])
     application.add_middleware(BrowserWriteOrigin, origins=origins)
-    application.add_middleware(LocalDocumentAccess)
-    application.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts, www_redirect=False)
     application.add_middleware(CORSMiddleware, allow_origins=origins,
                                allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"], expose_headers=["Retry-After"])
+    application.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts, www_redirect=False)
+    application.add_middleware(LocalOperatorAccess, test_transport=database_path is not None)
+    application.add_middleware(SecurityResponseHeaders)
     demo = {case_id(case): case for case in demo_cases()}
 
     @application.exception_handler(DocumentError)
@@ -228,20 +233,19 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     @application.exception_handler(DatabaseError)
     @application.exception_handler(sqlite.OperationalError)
     async def storage_unavailable(_request, exc):
-        logging.getLogger(__name__).error("Saved-case database unavailable: %s", exc)
-        return JSONResponse(status_code=503, content={"detail": "Saved-case database unavailable. Check the API log for recovery details."})
+        logging.getLogger(__name__).error("Saved-case database unavailable (%s).", type(exc).__name__)
+        return JSONResponse(status_code=503, content={"detail": "Saved-case database unavailable. Check local storage before recovery."})
 
     @application.exception_handler(RequestValidationError)
     async def safe_validation_error(request, exc):
-        if is_document_path(request.url.path):
+        path = request.scope["path"]
+        if is_document_path(path):
             return document_error_response(DocumentError(422, "invalid_document_metadata",
                 "Check the document identifiers, dates, required metadata and review confirmation."))
-        if "/ai-brief" in request.url.path or "/ai-reports" in request.url.path:
-            known = {"body", "path", "query", *BriefReportQuery.model_fields, "consent", "report_id", "deterministic", "regenerate"}
-            return JSONResponse(status_code=422, headers={"Cache-Control": "no-store"}, content={"detail": [
-                {"loc": [part for part in row["loc"] if isinstance(part, int) or part in known],
-                 "type": row["type"], "msg": row["msg"]} for row in exc.errors()
-            ]})
+        known = {"body", "path", "query", "header", "case_id", "series", "start", "end", "synthetic", "file", "files",
+                 "before_id", "limit", "amounts", "provenance", "documented_inputs", "confirmed", "upload_id", "blocks",
+                 *CompanyCase.model_fields, *DigitSample.model_fields, *BriefReportQuery.model_fields, *COLUMNS,
+                 "consent", "report_id", "deterministic", "regenerate"}
 
         def contains_non_finite(value):
             if isinstance(value, dict):
@@ -250,13 +254,15 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
                 return any(contains_non_finite(item) for item in value)
             return isinstance(value, float) and non_finite_amount(value)
 
-        if not contains_non_finite(exc.errors()):
-            return await request_validation_exception_handler(request, exc)
-        return JSONResponse(status_code=422, content={"detail": [
-            {"loc": error["loc"], "type": error["type"], "msg": MESSAGES[Issue.NON_FINITE] if contains_non_finite(error) else error["msg"],
-             **({"reason_code": Issue.NON_FINITE, "input": None} if contains_non_finite(error) else {})}
-            for error in exc.errors()
-        ]})
+        details = []
+        for error in exc.errors():
+            row = {"loc": [part for part in error["loc"] if isinstance(part, int) or part in known], "type": error["type"]}
+            if contains_non_finite(error.get("input")):
+                row.update(msg=MESSAGES[Issue.NON_FINITE], reason_code=Issue.NON_FINITE, input=None)
+            else:
+                row["msg"] = "Check the value against the field requirements." if error["type"] in {"value_error", "assertion_error"} else error["msg"]
+            details.append(row)
+        return JSONResponse(status_code=422, content={"detail": details})
 
     @application.get("/api/health", response_model=api.Health)
     def health():

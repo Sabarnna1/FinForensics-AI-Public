@@ -3,6 +3,7 @@ from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
+import pytest
 
 from backend import imports, main
 
@@ -33,10 +34,82 @@ def test_loopback_host_validation_blocks_nonlocal_host_header(tmp_path):
     with TestClient(main.create_app(tmp_path / "host.sqlite3", allowed_hosts=["localhost", "127.0.0.1"]),
                     base_url="http://127.0.0.1:9000") as client:
         assert client.get("/api/health").status_code == 200
+        assert client.get("/api/health", headers={"Host": "127.0.0.1:65535"}).status_code == 200
+        for host in ("127.0.0.1:65536", "127.0.0.1:", "[::1]:9000"):
+            assert client.get("/api/health", headers={"Host": host}).status_code == 400
         assert client.get("/api/cases", headers={"Host": "untrusted.example:9000"}).status_code == 400
         assert client.post("/api/import/csv", files={"file": ("local.csv", financial_csv())},
                            headers={"Host": "untrusted.example:9000", "Origin": "http://untrusted.example:9000"}).status_code == 400
         assert client.get("/api/cases?synthetic=false").json() == []
+
+
+@pytest.mark.parametrize(("method", "path"), [
+    ("GET", "/api/cases?synthetic=false"),
+    ("GET", "/api/cases/Listed:LOCAL/export/xlsx"),
+    ("POST", "/api/import/workbooks/confirm"),
+    ("POST", "/api/cases/Listed:LOCAL/integrated/prepare"),
+    ("GET", "/api/cases/Listed:LOCAL/documents"),
+])
+def test_external_peers_cannot_use_any_local_api(tmp_path, method, path):
+    app = main.create_app(tmp_path / "external.sqlite3")
+    with TestClient(app, base_url="http://127.0.0.1:9000", client=("192.0.2.25", 1234)) as client:
+        denied = client.request(method, path)
+        assert denied.status_code == 403
+        assert denied.json()["code"] in {"api_local_only", "document_local_only"}
+        assert denied.headers["cache-control"] == "no-store"
+        assert "access-control-allow-origin" not in denied.headers
+
+
+@pytest.mark.parametrize("header", ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"])
+def test_proxy_metadata_cannot_enter_the_local_boundary(tmp_path, header):
+    with TestClient(main.create_app(tmp_path / "proxy.sqlite3")) as client:
+        denied = client.get("/api/health", headers={header: "synthetic test marker"})
+        assert denied.status_code == 403 and denied.json()["code"] == "forwarding_denied"
+
+
+@pytest.mark.parametrize(("setting", "value"), [
+    ("FINFORENSICS_RELEASE_MODE", "protected"),
+    ("FINFORENSICS_RELEASE_MODE", "public"),
+    ("FINFORENSICS_CORS_ORIGINS", "*"),
+    ("FINFORENSICS_CORS_ORIGINS", "https://untrusted.example"),
+    ("FINFORENSICS_CORS_ORIGINS", "http://localhost:"),
+])
+def test_unsupported_release_configuration_fails_before_database_init(tmp_path, monkeypatch, setting, value):
+    database = tmp_path / "unavailable.sqlite3"
+    monkeypatch.setenv(setting, value)
+    with pytest.raises(ValueError):
+        main.create_app(database)
+    assert not database.exists()
+
+
+def test_database_cannot_live_in_frontend_static_assets():
+    database = main.Path(main.__file__).resolve().parents[1] / "public" / "synthetic-release-test.sqlite3"
+    with pytest.raises(ValueError, match="outside web-served directories"):
+        main.create_app(database)
+    assert not database.exists()
+
+
+def test_private_inputs_and_database_failures_are_redacted(tmp_path, monkeypatch, caplog):
+    marker = "synthetic-private-request-marker"
+    with TestClient(main.create_app(tmp_path / "redact.sqlite3")) as client:
+        invalid = client.get("/api/cases", params={"synthetic": marker})
+        assert invalid.status_code == 422
+        assert "synthetic" in invalid.json()["detail"][0]["loc"]
+        assert marker not in invalid.text and "input" not in invalid.json()["detail"][0]
+        for reply in (invalid, client.get("/api/health")):
+            assert reply.headers["cache-control"] == "no-store"
+            assert reply.headers["x-content-type-options"] == "nosniff"
+            assert reply.headers["x-frame-options"] == "DENY"
+            assert reply.headers["referrer-policy"] == "no-referrer"
+            assert "default-src 'none'" in reply.headers["content-security-policy"]
+
+        def failed_list(_self):
+            raise main.sqlite.OperationalError(marker)
+
+        monkeypatch.setattr(main.Repository, "list_latest", failed_list)
+        unavailable = client.get("/api/cases?synthetic=false")
+        assert unavailable.status_code == 503
+        assert marker not in unavailable.text and marker not in caplog.text
 
 
 def test_transport_rejects_oversized_body_and_stream_without_content_length(tmp_path, monkeypatch):

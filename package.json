@@ -3,8 +3,8 @@
   "version": "0.3.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "start": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
+    "start": "next dev --hostname 127.0.0.1",
     "build": "next build",
     "api:export": "node scripts/api-contracts.mjs export",
     "api:generate": "node scripts/api-contracts.mjs generate",
