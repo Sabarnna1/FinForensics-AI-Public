@@ -34,6 +34,7 @@ Financial ratios alone cannot establish misconduct. Annual reports and prospectu
 | Business disclosures | Review issuer-disclosed business risks and management-reported highlights as separate objectives. See possible risks, reported events, forecasts and qualifiers in their exact source context. [Business disclosure workflow](docs/phase-2.3B-business-disclosures.md) |
 | Integrated investigation | Bind deterministic financial evidence and reviewed filing excerpts to a compatible issuer, series and exact period. Prepare a source-only report, preview consented analytical leads and use v8 review history and offline PDF export. [Phase 2.4 workflow and gates](docs/phase-2.4-integrated-investigation.md) |
 | Source metadata and reconciliation | Review detected workbook periods and source-linked suggestions from an activated PDF extraction. Compare the financial period with a reviewed filing and continue with financial-only evidence if they cannot yet be reconciled. [Metadata workflow](docs/phase-2.4E-metadata-reconciliation.md) |
+| Reproducible evaluation | Run five frozen synthetic cases, compare lexical and pinned semantic retrieval, and open saved source-only reports and offline PDFs with disposable storage. [Evaluation and demo](docs/phase-2.5-evaluation.md) |
 | Engineering | SQLite persistence, bounded caches, staged workbook imports and generated API contracts |
 
 ## Architecture

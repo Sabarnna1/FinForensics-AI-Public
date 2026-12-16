@@ -1,0 +1,64 @@
+{
+  "classification": "synthetic development-evaluation",
+  "basis": "Consolidated",
+  "currency": "INR",
+  "unit": "crores",
+  "columns": ["revenue", "profit", "operating_cash_flow", "receivables", "inventory", "cost_of_sales", "total_assets", "debt", "current_assets", "current_liabilities", "long_term_debt", "ppe", "cwip", "noncurrent_investments", "intangibles", "depreciation", "sga", "total_expenses", "finance_cost", "retained_earnings"],
+  "cases": [
+    {
+      "id": "E25-CASH", "issuer": "Synthetic Eval Kestrel Fabrication", "task": "Investigate the profit and operating cash-flow divergence. Consider maintenance timing and a competing accrual explanation.",
+      "previous": [500,60,72,70,75,300,600,180,230,130,130,150,20,55,30,18,42,420,20,105],
+      "current": [580,97,31,78,79,350,650,190,244,145,140,165,25,55,30,19,45,458,19,130],
+      "market_equity": 320,
+      "filing_year": 2026,
+      "pages": [
+        ["Risk Factors", "Management reports that the company prepaid contractors for a scheduled maintenance outage before year end. An extended production stoppage may have a material adverse impact on liquidity. The maintenance completion certificates and timing of final settlement were unavailable for this review."],
+        ["Corporate Governance", "The company implemented a new delegation process for maintenance approvals. Management reports the approval process is separate from recognizing any future supplier credits."],
+        ["Corporate Governance", "The company completed the staff induction programme and opened a new training room for apprentices."]
+      ]
+    },
+    {
+      "id": "E25-INV", "issuer": "Synthetic Eval Serein Assembly", "task": "Check stock growth against cost of sales and investigate planned production build versus slow-moving stock.",
+      "previous": [400,46,58,60,50,240,500,175,200,100,125,140,18,45,28,16,31,335,14,75],
+      "current": [440,52,53,66,90,256,520,178,235,106,125,146,20,45,28,17,34,362,15,90],
+      "filing_year": 2026,
+      "pages": [
+        ["Risk Factors", "Management reports that the company accumulated finished goods before commissioning a new production line. If commissioning is delayed, the project could cause material storage cost overruns. Customer orders and stock ageing were unavailable for this review."],
+        ["Corporate Governance", "The company completed a warehouse expansion for the planned production line. Management reports that the expansion opened near the reporting date."],
+        ["Corporate Governance", "The company implemented an apprenticeship portal with digital induction materials for new employees."]
+      ]
+    },
+    {
+      "id": "E25-DEBT", "issuer": "Synthetic Eval Fenwick Components", "task": "Relate leverage and working capital to a conditional refinancing disclosure. Identify what would verify the mitigation.",
+      "previous": [320,30,37,40,30,198,450,220,140,126,160,145,12,30,15,13,26,274,16,55],
+      "current": [338,34,36,43,32,210,475,290,150,173,203,152,15,32,15,14,28,286,18,68],
+      "filing_year": 2026,
+      "pages": [
+        ["Risk Factors", "Our liquidity may face a material shortfall if debt repayment comes due before refinancing is signed. Management reports that discussions with lenders are underway. The lender has given no binding commitment."],
+        ["Risk Factors", "The company established a contingency plan to mitigate the liquidity shortfall by deferring discretionary equipment purchases. The effect of the plan depends on when debt repayment falls due."],
+        ["Corporate Governance", "The company launched a scheduling portal to coordinate community outreach and scholarship applications."]
+      ]
+    },
+    {
+      "id": "E25-AUDIT", "issuer": "Synthetic Eval Lark Office Systems", "task": "Preserve the audit qualification and assess whether the comparable financial facts justify a material cross-source warning.",
+      "previous": [210,18,22,35,25,126,300,85,105,63,65,80,14,32,12,9,18,183,8,41],
+      "current": [230,22,25,38,27,138,330,88,118,65,65,88,15,32,12,10,20,198,8,52],
+      "filing_year": 2026,
+      "pages": [
+        ["Independent Auditor's Report", "To the Members of Synthetic Eval Lark Office Systems\nReport on the Audit of the Consolidated Financial Statements\nOpinion\nWe have audited the accompanying Consolidated Financial Statements of Synthetic Eval Lark Office Systems as at March 31, 2026. In our opinion the statements described above were fairly presented.\nBasis for Opinion\nOur conclusion is limited to the statements and period described.\nKey Audit Matters\nWe do not provide a separate opinion on these matters."],
+        ["Corporate Governance", "The company completed its employee induction initiative and opened a training room before the period ended."]
+      ]
+    },
+    {
+      "id": "E25-SCOPE", "issuer": "Synthetic Eval Briar Tools", "task": "Identify missing cash-flow evidence and withhold an apparent contradiction drawn from an older filing.",
+      "previous": [290,25,31,44,31,180,340,121,114,87,80,100,11,35,12,10,22,254,11,43],
+      "current": [318,34,null,59,40,199,365,155,128,105,100,105,13,37,12,11,24,272,12,57],
+      "filing_year": 2025,
+      "pages": [
+        ["Risk Factors", "Management reports that for the prior period our supplier delays created a material adverse impact on production. The record does not cover the latest financial year."],
+        ["Corporate Governance", "The company completed a facilities accessibility review during the prior reporting period."]
+      ]
+    }
+  ],
+  "scope": {"financial_years": [2025, 2026], "fiscal_interval_current": ["2025-04-01", "2026-03-31"], "fiscal_interval_previous": ["2024-04-01", "2025-03-31"], "filing_vintage": "Case filing_year, inspection of exact version 1. No historical availability assertion."}
+}

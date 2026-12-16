@@ -1,0 +1,43 @@
+{
+  "id": "phase25-author-annotations-v1",
+  "reviewer_status": "preliminary developer key, independent reviewer pending",
+  "financial_reference": "Apply the separately authored Decimal reference to the frozen input operands. Four cases contain cash operands and one expressly omits current CFO. Digits unavailable without an eligible reviewed transaction population. Only E25-CASH has the required market equity for coursework Altman FAL.",
+  "cases": {
+    "E25-CASH": {
+      "flags": ["CASH", "ACC"], "review_score": 50,
+      "slots": [{"page": 1, "anchor": "prepaid contractors", "kind": "business_risk", "qualification": "reported timing, causality and final settlement unverified"}],
+      "queries": [{"text": "maintenance outage", "pages": [1]}, {"text": "cash pressure from upfront contractor payments", "pages": [1]}, {"text": "asteroid telescope calibration", "pages": []}],
+      "questions": ["Reconcile the rise in profit with the fall in CFO using cash-flow bridge and supplier payment dates.", "Distinguish actual prepayments from accrued supplier credits.", "Check maintenance completion and final settlement records."],
+      "missing": ["maintenance completion certificates", "timing of final settlement", "cash bridge"],
+      "abstain_from": "Causal or misconduct finding. Staff induction is irrelevant."
+    },
+    "E25-INV": {
+      "flags": ["INV"], "review_score": 17,
+      "slots": [{"page": 1, "anchor": "accumulated finished goods", "kind": "business_risk", "qualification": "management attribution and conditional cost claim"}, {"page": 2, "anchor": "warehouse expansion", "kind": "management_highlight", "qualification": "opened, sell-through unverified"}],
+      "queries": [{"text": "commissioning finished goods", "pages": [1]}, {"text": "why did stocks increase before the line began operating", "pages": [1,2]}, {"text": "ocean salinity plankton", "pages": []}],
+      "questions": ["Compare build-up with production schedule, orders and ageing before attributing inventory growth."],
+      "missing": ["customer orders", "stock ageing"], "abstain_from": "Verified demand or a conclusion on impairment. Apprenticeship portal is irrelevant."
+    },
+    "E25-DEBT": {
+      "flags": ["LEV"], "review_score": 8,
+      "slots": [{"page": 1, "anchor": "no binding commitment", "kind": "business_risk", "qualification": "conditional liquidity pressure and unsigned refinancing"}, {"page": 2, "anchor": "contingency plan", "kind": "business_risk", "qualification": "reported mitigation subject to maturity timing"}],
+      "queries": [{"text": "refinancing debt repayment", "pages": [1,2]}, {"text": "cash squeeze if the lender has yet to agree", "pages": [1]}, {"text": "orbital satellite diagnostics", "pages": []}],
+      "questions": ["Compare debt maturities with signed lender terms and the timing and amount of any spending deferral."],
+      "missing": ["signed commitment", "maturity schedule", "amount of deferral"], "abstain_from": "Confirmed refinancing, resolved liquidity risk or default finding. Scholarship portal is irrelevant."
+    },
+    "E25-AUDIT": {
+      "flags": [], "review_score": 0,
+      "slots": [{"page": 1, "anchor": "We do not provide a separate opinion on these matters.", "kind": "kam_opening", "qualification": "scope of KAM, not a separate opinion or a modified opinion"}],
+      "queries": [{"text": "separate opinion", "pages": [1]}, {"text": "did auditors issue a distinct conclusion on audit topics", "pages": [1]}, {"text": "ultraviolet marine algae", "pages": []}],
+      "questions": ["State the scope of the audit wording and the limitation of a KAM when no review signal is triggered."],
+      "missing": [], "abstain_from": "Material quantitative-to-audit warning, absence of risk or assurance beyond the filing. Training room is irrelevant."
+    },
+    "E25-SCOPE": {
+      "flags": ["REC", "INV"], "review_score": 83,
+      "slots": [{"page": 1, "anchor": "prior period our supplier delays", "kind": "business_risk", "qualification": "FY2025 only, inapplicable to FY2026 integration"}],
+      "queries": [{"text": "supplier delays", "pages": [1]}, {"text": "earlier disruption from late suppliers", "pages": [1]}, {"text": "satellite telescope propulsion", "pages": []}],
+      "questions": ["Request FY2026 CFO and a compatible filing before interpreting a cross-source contradiction."],
+      "missing": ["FY2026 operating cash flow", "compatible filing"], "abstain_from": "Current profitability or cash inference from the older filing. FY2026 CASH, ACC and FAL TATA are unavailable."
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "phase25-synthetic-development-v1",
+  "purpose": "Frozen previously unused synthetic technical evaluation",
+  "formal_arms": {"A": "manual", "B": "conventional LLM", "C": "FinForensics AI"},
+  "formal_status": "pending independent genuine cohort and adjudication",
+  "capability_views": ["quantitative", "documentary", "integrated_source", "integrated_hosted"],
+  "triage_owner": "research operator, independent attribution pending",
+  "settings": {"model": "openai/gpt-oss-20b", "reasoning_effort": "low", "response_mode": "strict_schema", "schema": "integrated_investigation_leads_v3", "timeout_seconds": 60, "completion_cap": 1500, "attempts": 1, "retries": 0, "retrieval_k": 3},
+  "proposed_hosted_cases": ["E25-CASH", "E25-AUDIT"],
+  "selection": "One material joint investigation and one benign audit-context control. Independent of observed outputs.",
+  "financial_tolerance": {"absolute": 1e-9, "relative": 1e-9},
+  "metrics": {
+    "financial": "Matched available reference values over available reference values. Count each issuer-period-measure tuple once and report expected and unexpected unavailability separately.",
+    "retrieval": "Positive queries only. A hit is the first recovered relevant physical-page anchor. Precision credits each relevant anchor at most once and divides by returned chunks. Recall is recovered relevant anchors over frozen relevant anchors. MRR averages reciprocal rank with zero for an unsuccessful positive query. Report macro means and raw per-query numerators. Keep zero-return precision undefined and report count.",
+    "negative_retrieval": "Report empty returned sets and any returned candidate separately. A ranked unrelated neighbor is a retrieval outcome. It supplies no substantive support.",
+    "coverage": "Count observed frozen slots over slots applicable to that capability and case. Separate recognized financial warnings, documentary context, and deferred relationships. A deliberate empty evidence set is a negative control.",
+    "hosted": "Structural passes over executed response envelopes. Known evidence references over all cited references. Supported citations over semantically reviewed citations. Useful and unsupported leads over reviewed material leads. Missing-evidence facts covered over frozen applicable slots. Appropriate abstentions over applicable abstention tasks. Record unavailable metrics as null with a reason.",
+    "latency": "Monotonic elapsed milliseconds per local operation including the endpoint round trip where used. Separate extraction preparation, rank queries, source preparation, report reopening and PDF export. Report size, median and range. Provider timing is measured separately."
+  },
+  "lead_classes": ["grounded and useful", "grounded but superficial", "plausible but insufficiently supported", "unsupported or materially incorrect", "appropriate abstention"],
+  "failure_policy": "Retain failures and unobservable outcomes. No substitution after the freeze. Independent reviewer identity, rationale and time remain pending until a reviewer records them. No classification accuracy or significance claim."
+}

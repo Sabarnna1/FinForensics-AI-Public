@@ -60,6 +60,11 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
   const evidence = page.getByRole("region", { name: "Company evidence" });
   const dialog = page.getByRole("dialog");
   const field = label => dialog.getByLabel(label, { exact: true });
+  async function restartAndOpen() {
+    await page.goto("about:blank");
+    await restartBackend();
+    await page.goto(ui);
+  }
   async function chooseFiles(picker, name, files) {
     const control = picker.getByRole("button", { name, exact: true });
     await visible(control);
@@ -597,6 +602,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     assert.deepEqual(await download(documents.getByRole("link", { name: "Download original" }), ".pdf"), documentBytes);
     await docField("Filing version").selectOption("2");
     await visible(documents.getByText(/Published 2024-09-01/));
+    await page.waitForLoadState("networkidle");
     page.once("dialog", prompt => prompt.accept());
     await docButton("Delete version").click();
     await visible(documents.getByText("Access revoked and the stored original removed."));
@@ -666,8 +672,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
     await visible(dense.getByText(semantic ? /Install the pinned local runtime and verified model files/ : /Local semantic search is disabled/));
     await dense.getByLabel("Search method").selectOption("lexical");
     await visible(lexical.getByText(/Verified public availability is missing or ambiguous/));
-    await restartBackend();
-    await page.reload();
+    await restartAndOpen();
     await button("My cases").click();
     await inspect("Synthetic Browser Ledger").click();
     await button("Documents").click();
@@ -711,8 +716,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       await page.setViewportSize({ width: 1440, height: 900 });
       assert.deepEqual(await download(denseButton("Download passage original"), ".pdf"), narrativePdf);
       const corpus = semanticHit.corpus_id;
-      await restartBackend();
-      await page.reload();
+      await restartAndOpen();
       await button("My cases").click();
       await inspect("Synthetic Browser Ledger").click();
       await button("Documents").click();
@@ -915,8 +919,7 @@ export async function browserWorkflows(browser, { api, ui, receipts, restartBack
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       if (receipts) await page.screenshot({path: resolve(receipts, `integrated-${width}.png`)});
     }
-    await restartBackend();
-    await page.reload();
+    await restartAndOpen();
     await button("My cases").click();
     await inspect("Synthetic Browser Ledger").click();
     await button("Integrated Investigation").click();

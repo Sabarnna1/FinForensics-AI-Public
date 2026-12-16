@@ -1,0 +1,21 @@
+{
+  "frozen_utc": "2026-12-16T13:17:13.937676+00:00",
+  "identity": {
+    "files": {
+      "cases.json": "eb0b3b6d89d1596a96c74bc93e652e18d9039c6a76e1685085a4d12965756104",
+      "reviewer-key.json": "b8e2c20fdab3999991928dff8ec9fa26cbb2e40ef4d5bf16c56c8d70c0911581",
+      "design.json": "9ddbe1eb74d6b9833ae587605308c2fb4824c2d6e4b661d198ef5a7c748c6b6d"
+    },
+    "pdf_sha256": {
+      "E25-CASH": "ba982d975ceef0e95d54c2cc686732a3335f18fc43e1e90e51bbe3b5c908bd64",
+      "E25-INV": "ee5d265e81be64d2e710cee7bc289a72acf98856cc21b426f9419c113c6c542a",
+      "E25-DEBT": "ea2c10a57ecfa4fa8033326079a15f855b9164106772f8ff66b15268964280f0",
+      "E25-AUDIT": "6f6510afaa5e10ed844094d556a9d9bd8ac5db32f594543806552d439db6714d",
+      "E25-SCOPE": "2ab857e936c297a4deadfb7373b5be49885d16e4add64835a63111538547614f"
+    },
+    "prompt_sha256": "8ed1bbd7dfb8bfcdf922d60ef19e055314a808eec3e0b182e502d509f10e048b",
+    "schema_sha256": "afe30e44c9d87bab0960c0c456d221b76d54f752d30fbca28e7bcdff879f8481",
+    "financial_reference": "independent-decimal-v1"
+  },
+  "status": "developer-frozen synthetic technical evaluation, independent review pending"
+}

@@ -22,6 +22,8 @@ Phase B.2 projects the existing receivables growth difference as a separate desc
 
 `backend/main.py` binds Pydantic wire models from `backend/contracts.py` to the API operations. The offline exporter writes `docs/openapi.json`. The generator converts it to `app/api.generated.ts`, and `app/api.ts` adapts those generated types for components and handles fetch errors. CI checks both generated files against FastAPI. [Phase 1.3D contract workflow](phase-1.3D-api-contracts.md)
 
+The Phase 2.5 runner exercises the same typed document, retrieval, investigation and PDF routes on a disposable v8 file. Synthetic source inputs and developer reviewer keys live in separate frozen files. Only source inputs enter repository and inference preparation. The independent Decimal reference and retrieval relevance judgments stay in the evaluation runner. [Phase 2.5 design and reproducible demo](phase-2.5-evaluation.md)
+
 `app/revisions.tsx` owns audit filters and cursor navigation. The repository selects a bounded page of indexed revisions and the exact current statement for each archived scope in one read transaction. Audit comparisons use the stored amounts, provenance and reconciliation warnings, omitting digit arrays. Audit CSV is page-scoped. Financial XLSX generation skips in-memory blank cells while retaining the worksheet layout and contents. [Phase 1.3E audit and benchmark](phase-1.3E-audit-performance.md)
 
 ## Ingestion and mapping
