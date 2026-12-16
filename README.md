@@ -94,6 +94,8 @@ Research findings must be verified and consolidated before implementation. Histo
 
 ## Getting started (Windows CMD)
 
+For a local judging walkthrough, use the [synthetic competition release setup](docs/phase-3.1A-local-release.md). It builds and starts both services with its own disposable v8 workspace.
+
 Prerequisites: Python 3.13, Node.js 22 or 24, Git.
 
 ```cmd

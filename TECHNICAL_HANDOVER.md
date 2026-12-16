@@ -656,6 +656,8 @@ npm run test:e2e
 
 The former Pages workflow has no deployment job or permissions. Backend and frontend start only in local operator mode. Protected hosted and synthetic public modes require separately reviewed and tested boundaries. [Phase 3.0 runbook and release gates](docs/phase-3.0-security-release-readiness.md)
 
+Phase 3.0 is checkpointed at `9703f3912d24761c0c37a30971f15db3916ca105` with both private CI jobs passing. The Phase 3.1A launcher creates a dedicated v8 synthetic workspace, starts the loopback production app with hosting disabled and preserves its reports across restarts. The Windows headless release check passed. Publication and any cloud target remain separate approval decisions. [Local release guide](docs/phase-3.1A-local-release.md)
+
 For a shared production rollout, design HTTPS termination, identity and authorization for case reads, writes, downloads and digit data. Use a public synthetic-only route or separate demo backend if needed. Apply request limits at the proxy before multipart parsing, suitable timeouts, operational logging without statement contents, rate limits, health/readiness probes, monitoring, storage encryption and recoverable backups. Define a tested cutover and rollback before changing storage. Supply allowed CORS origins and frontend API origin explicitly. Run smoke tests against the built artifact and intended API.
 
 ## 12. AI financial interpretation
