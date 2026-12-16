@@ -14,6 +14,8 @@ import httpx
 import pytest
 from pypdf import PdfReader
 
+from backend import brief_budget
+from backend.integrated_contracts import IntegratedEvidence
 from backend.integrated_synthesis import CLAIM_FIELDS, EXAMPLES, FORMAT, SYSTEM, project, validate
 from backend.providers import GROQ_URL, GroqProvider, Settings, completion_payload
 from backend.store import Repository
@@ -27,6 +29,13 @@ from test_document_structure import activated, synthetic_source
 
 D1 = {"synthetic": True, "series": "Consolidated:INR", "start": 2024, "end": 2026}
 SETTINGS = Settings(enabled=True, api_key="test-integrated-injected", retries=4)
+
+
+@pytest.fixture
+def synthesis_test_tokenizer(monkeypatch):
+    # Flow tests use deterministic sizing independent of the local tokenizer asset.
+    encoder = NS(encode_ordinary=lambda value: re.findall(r"\w+|[^\w\s]", value))
+    monkeypatch.setattr("backend.brief_budget.offline_encoder", lambda: encoder)
 
 
 def integrated_fixture(client, repo, case):
@@ -87,7 +96,7 @@ def test_source_only_versioning_restart_pdf_and_erasure(setup):
         assert client.post(root + "/reports/" + first + "/pdf", json={"confirmed": True}).status_code == 409
 
 
-def test_integrated_scope_selection_and_injected_transport(setup):
+def test_integrated_scope_selection_and_injected_transport(setup, synthesis_test_tokenizer):
     repo, (case, foreign, _), _ = setup
     repo.migrate_integrated()
     root = case + "/integrated"
@@ -164,7 +173,7 @@ def test_integrated_scope_selection_and_injected_transport(setup):
         assert stale["evidence"] is None and len(sent) == 3
 
 
-def test_integrated_source_revocation_during_transport(setup):
+def test_integrated_source_revocation_during_transport(setup, synthesis_test_tokenizer):
     repo, (case, _, _), _ = setup
     repo.migrate_integrated()
     root = case + "/integrated"
@@ -274,7 +283,7 @@ def test_reject_duplicate_excessive_or_malformed_output(raw):
         validate(raw, PACKET)
 
 
-def test_request_identity_across_settings_and_restart(setup, monkeypatch):
+def test_request_identity_across_settings_and_restart(setup, monkeypatch, synthesis_test_tokenizer):
     repo, (case, _, _), _ = setup
     root = case + "/integrated"
     def fail(_request):
@@ -301,6 +310,36 @@ def test_request_identity_across_settings_and_restart(setup, monkeypatch):
             bound = {**consent(different), "fingerprint": different["fingerprint"], "request_id": previous["request_id"]}
             assert different["request_id"] != previous["request_id"]
             assert changed.post(root + "/synthesis", json=bound).status_code == 409
+
+
+def test_integrated_missing_tokenizer_enforces_byte_budget(setup, tmp_path, monkeypatch):
+    repo, (case, _, _), _ = setup
+    root = case + "/integrated"
+    monkeypatch.setenv("TIKTOKEN_CACHE_DIR", str(tmp_path / "empty-tokenizer-cache"))
+    brief_budget.offline_encoder.cache_clear()
+
+    def fail(_request):
+        pytest.fail("The missing-tokenizer budget guard must stop dispatch")
+
+    provider = GroqProvider(SETTINGS, transport=httpx.MockTransport(fail))
+    try:
+        assert brief_budget.offline_encoder() is None
+        with client_for(repo, llm_settings=SETTINGS, integrated_hosted=True, integrated_provider=provider) as client:
+            _, scope = integrated_fixture(client, repo, case)
+            evidence = IntegratedEvidence.model_validate(assert_response(client.post(root + "/prepare", json=scope), 200))
+            packet = project(evidence)
+            size = len(packet["financial"]) + len(packet["documentary"])
+            user = brief_budget.compact_json(packet)
+            settings = replace(SETTINGS, input_tokens=5500, output_tokens=1500, groq_request_tokens=7000)
+            budget = brief_budget.estimate(SYSTEM, user, settings, size, size, False, format_=FORMAT)
+            schema = brief_budget.compact_json(FORMAT["json_schema"]["schema"])
+            expected = sum(len(part.encode("utf-8")) for part in (SYSTEM, user, schema)) + brief_budget.FRAMING_ALLOWANCE
+            assert budget.tokenizer == "utf8_upper_bound" and budget.estimated_input_tokens == expected
+            assert budget.estimated_total_tokens == expected + settings.completion_limit and not budget.sendable
+            response = assert_response(client.post(root + "/synthesis/preview", json=scope), 422)
+            assert response["code"] == "integrated_budget"
+    finally:
+        brief_budget.offline_encoder.cache_clear()
 
 
 @pytest.mark.parametrize(("metric", "excerpt", "framing", "prose"), [
