@@ -1,0 +1,34 @@
+{
+  "claims": [
+    {
+      "kind": "investigation_question",
+      "relation": "unresolved",
+      "text": "Does the marked decline in CFO / PAT ratio from FY2025 to FY2026 indicate potential manipulation of earnings or a shift in operating cash generation dynamics?",
+      "evidence_ids": ["FY2025.CASH", "FY2026.CASH"]
+    },
+    {
+      "kind": "conditional_hypothesis",
+      "relation": "potential_support",
+      "text": "If the increase in working capital alongside a rise in debt-to-assets ratio is due to the collection of previously delayed invoices, this could explain the CFO decline without implying earnings distortion.",
+      "evidence_ids": ["FY2025.WC", "FY2026.WC", "FY2025.LEV", "FY2026.LEV", "FY2026.REC"]
+    },
+    {
+      "kind": "alternative_explanation",
+      "relation": "potential_contrast",
+      "text": "The flagged rise in accruals on average assets in FY2026 might be a result of legitimate accounting adjustments rather than financial statement manipulation.",
+      "evidence_ids": ["FY2025.ACC", "FY2026.ACC"]
+    },
+    {
+      "kind": "trend",
+      "relation": "up",
+      "text": "The deterministic financial review score moved from 0 to 100 between FY2025 and FY2026, suggesting a change in internal review intensity or focus.",
+      "evidence_ids": ["FY2025.REVIEW", "FY2026.REVIEW"]
+    },
+    {
+      "kind": "relationship",
+      "relation": "context",
+      "text": "The auditor’s opinion notes a fairly presented statement, but a business risk excerpt highlights liquidity concerns stemming from customer concentration; these could contextualize the financial shifts observed.",
+      "evidence_ids": ["DOC-AUDIT", "DOC-LIQUIDITY"]
+    }
+  ]
+}
