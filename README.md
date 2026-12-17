@@ -6,6 +6,8 @@ A research-driven financial forensic intelligence workspace for Indian listed co
 
 > **Competition MVP.** The local release runs the production application on synthetic inputs with a dedicated SQLite v8 workspace. Hosted inference is disabled and no Groq API key is required. The competition build is feature-frozen while the XLRI PGDM Finance capstone continues.
 
+[Competition repository and historical verification](docs/publication-provenance.md)
+
 ## Run the competition demo on Windows
 
 Install Python 3.13 and Node.js 20.9 or newer. Node.js 24 was used for release verification. Extract the source ZIP to a clean directory and run these commands from that directory.
@@ -147,7 +149,7 @@ npm run build
 npm run test:e2e
 ```
 
-The [verified local-release checkpoint CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49871568028) reported 517 backend tests passed, nine skipped and two warnings. Frontend checks passed, and eight focused headless release checks passed separately. Some development tests use private coursework or workbooks excluded from Git. The five-case release demonstration is self-contained after installation.
+The [verified local-release checkpoint CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49871568028) reported 517 backend tests passed, nine skipped and two warnings. Frontend checks passed, and eight focused headless release checks passed separately. Some development tests use private coursework or workbooks excluded from Git. The five-case release demonstration is self-contained after installation.
 
 In the [bounded synthetic evaluation](docs/phase-2.5-evaluation.md), 86/86 eligible financial values reconciled, documentary coverage was 5/7, and integrated coverage was 4/6. Semantic retrieval returned unrelated candidates on all five negative queries. Application validation withheld both hosted drafts, and preliminary review found zero grounded and useful leads across nine generated leads. The evaluation establishes no fraud-detection accuracy or independently validated analytical superiority.
 

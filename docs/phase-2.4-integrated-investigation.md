@@ -50,7 +50,7 @@ From a current saved version, confirm export rights and download the PDF. The se
 
 ## Validation
 
-The pre-phase SHA `97a51c13a957b1ca0a189fc37f33d51efefea0af` matched local and remote main. Both baseline CI jobs succeeded. [Baseline CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49101401961)
+The pre-phase SHA `97a51c13a957b1ca0a189fc37f33d51efefea0af` matched local and remote main. Both baseline CI jobs succeeded. [Baseline CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49101401961)
 
 - All 18 new cases passed within the full local run. Full Python finished with 453 passed, zero failures, skips or warnings. Isolated clean source reported 444 passed, nine expected private-fixture skips, zero failures or warnings. Both generated contract files matched the clean-source copy. The OpenAPI change adds nine routes, leaving the prior schemas and path contracts intact.
 - `pip check`, API generation and drift, TypeScript and production build passed. The existing headless Chrome workflow passed with the offline financial-only and PDF path. An additional injected-provider workflow verified exact preview hashing, explicit consent, review-required output, operator review, PDF download and reopening after a confirmed backend restart. Both covered desktop and 390 px Chrome 158.0.8127.108.
@@ -79,7 +79,7 @@ G-FIN requires independent worksheet/methodology reconciliation in addition to m
 
 ## Post-checkpoint preflight
 
-The exact Phase 2.4 checkpoint is `05c7af8be2d295dc1206a5ba639b40cdae9d0a67`. Backend CI passed 444 tests with nine expected skips and two warnings. The frontend API, type and build steps passed. [Checkpoint CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49331820688)
+The exact Phase 2.4 checkpoint is `05c7af8be2d295dc1206a5ba639b40cdae9d0a67`. Backend CI passed 444 tests with nine expected skips and two warnings. The frontend API, type and build steps passed. [Checkpoint CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49331820688)
 
 The private Infosys balance sheet, cash-flow and profit-and-loss workbooks use month/year annual headers. The mapper preserves month and year while leaving both exact fiscal dates empty. The retained records matched 93 workbook cells over FY2024–FY2026, and all eight comparative annual-report anchors matched. Keep the original input vintage and separately reviewed exact-period evidence explicit. A genuine integrated report and Packet F await independent approval and controlled disposable metadata enrichment. The synthetic exact preview is a separate provider test candidate with 20 financial facts, seven documentary observations and explicit review criteria. Source-use clearance, current provider limits and retention, exact preview approval, and material-claim review remain distinct.
 

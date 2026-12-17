@@ -27,11 +27,11 @@ Phase 2.5 reconciled **86/86 eligible financial values**. Documentary coverage w
 
 ## Verified release candidate
 
-Phase 3.0 checkpoint `9703f3912d24761c0c37a30971f15db3916ca105` passed both private CI jobs. Backend reported 517 passed, nine expected skips and two warnings. The local prerequisite install receipts were reused. A fresh disposable v8 workspace initialized all five synthetic cases and five original PDFs, whose digests were checked against the frozen fixtures. Headless Chrome passed eight focused checks, including native source retrieval, fallback at 390 px, PDF download, reopening the identical report after restart and verifying both loopback listeners stopped. No hosted call was made. The test source directory was nested under the original checkout and Next.js emitted a workspace-root inference warning. Both builds and readbacks passed. [Phase 3.0 private CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49869029372)
+Phase 3.0 checkpoint `9703f3912d24761c0c37a30971f15db3916ca105` passed both private CI jobs. Backend reported 517 passed, nine expected skips and two warnings. The local prerequisite install receipts were reused. A fresh disposable v8 workspace initialized all five synthetic cases and five original PDFs, whose digests were checked against the frozen fixtures. Headless Chrome passed eight focused checks, including native source retrieval, fallback at 390 px, PDF download, reopening the identical report after restart and verifying both loopback listeners stopped. No hosted call was made. The test source directory was nested under the original checkout and Next.js emitted a workspace-root inference warning. Both builds and readbacks passed. [Phase 3.0 private CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49869029372)
 
 ## Submission status
 
-The final local implementation checkpoint is `fd040260374bf1536b746333e099d687299ae02a`. Both private CI jobs passed. A versioned private source archive contains its exact Git blobs. The historical Windows-checkout archive is preserved separately. [Final private CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49871568028)
+The final local implementation checkpoint is `fd040260374bf1536b746333e099d687299ae02a`. Both private CI jobs passed. A versioned private source archive contains its exact Git blobs. The historical Windows-checkout archive is preserved separately. [Final private CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49871568028)
 
 | Item | Status |
 | --- | --- |

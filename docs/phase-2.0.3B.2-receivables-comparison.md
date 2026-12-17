@@ -2,7 +2,7 @@
 
 B.1 established which amounts the application can store, how each amount is sourced, and when two statements can be compared. B.2 uses that foundation to show whether net trade receivables and net operating revenue moved at different rates. The difference provides a specific question to investigate while leaving the legacy review score intact.
 
-B.1 was checkpointed at `c5539505931954d82f2c4cc344ccedf672131c1d` on private `origin/main`. At checkpoint review, invalid incremental cash interest data correctly rolled back but returned HTTP 500. The route now returns a validation message and HTTP 422, with the saved amounts and revision history preserved. The review passed 47 targeted tests, 238 full Python tests, and API drift checks. Both GitHub Actions jobs passed. [B.1 checkpoint CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/47870047233)
+B.1 was checkpointed at `c5539505931954d82f2c4cc344ccedf672131c1d` on private `origin/main`. At checkpoint review, invalid incremental cash interest data correctly rolled back but returned HTTP 500. The route now returns a validation message and HTTP 422, with the saved amounts and revision history preserved. The review passed 47 targeted tests, 238 full Python tests, and API drift checks. Both GitHub Actions jobs passed. [B.1 checkpoint CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/47870047233)
 
 ## Methodology admission
 

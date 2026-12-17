@@ -204,7 +204,7 @@ The benchmark reused the B.2 synthetic workloads, the same 127,575 workbook byte
 
 These local measurements show small changes in warm financial requests and mixed changes in cold starts. The paired measurement did not reproduce the large workbook slowdown seen in one sequential run. Keep the existing cache and route boundaries and remeasure with the extractor disabled before admitting any Phase 2.1B background workload.
 
-The B.2 checkpoint was `4a7179d8e7883d70798e1c3c17d3ebd7d806cdc3`. The 27-file review covered direct comparable receivables and operating revenue, positive priors, source-cell reconciliation, legacy REC scoring, exports, candidate citations and report compatibility. Sixty-seven focused local tests passed. Both private CI jobs passed. The backend job reported 257 passed and nine skips. [Checkpoint CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/47877218988)
+The B.2 checkpoint was `4a7179d8e7883d70798e1c3c17d3ebd7d806cdc3`. The 27-file review covered direct comparable receivables and operating revenue, positive priors, source-cell reconciliation, legacy REC scoring, exports, candidate citations and report compatibility. Sixty-seven focused local tests passed. Both private CI jobs passed. The backend job reported 257 passed and nine skips. [Checkpoint CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/47877218988)
 
 ### Executed acceptance checks
 
