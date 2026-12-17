@@ -4,9 +4,37 @@
 
 A research-driven financial forensic intelligence workspace for Indian listed companies and IPO candidates. FinForensics AI combines deterministic financial analysis with evidence-constrained AI interpretation to identify reporting concerns, explain their context and guide further investigation.
 
-![Status](https://img.shields.io/badge/status-active%20development-blue) ![Python](https://img.shields.io/badge/Python-3.13-blue) ![Next.js](https://img.shields.io/badge/Next.js-frontend-black) ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)
+> **Competition MVP.** The local release runs the production application on synthetic inputs with a dedicated SQLite v8 workspace. Hosted inference is disabled and no Groq API key is required. The competition build is feature-frozen while the XLRI PGDM Finance capstone continues.
 
-> **Project status:** Local quantitative analysis, reviewed documentary retrieval and integrated investigations are implemented. Integrated synthesis is opt-in and review required. Integrated report storage and PDF export require an explicitly migrated v8 database. The saved workspace remains on v7.
+## Run the competition demo on Windows
+
+Install Python 3.13 and Node.js 20.9 or newer. Node.js 24 was used for release verification. Extract the source ZIP to a clean directory and run these commands from that directory.
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd ci
+.venv\Scripts\python.exe -m scripts.local_release
+```
+
+Open [the local dashboard](http://127.0.0.1:3000) after both services are ready. Ports 3000 and 8000 must be free. The launcher builds the production frontend and initializes the synthetic v8 workspace on first launch. Keep its terminal open. Press Enter or Ctrl+C there to stop both services. Relaunch from the same directory to reopen saved reports.
+
+The five **My cases** entries are synthetic. Financial calculations, original PDF storage, native extraction, retrieval, report generation and persistence run in the actual application.
+
+| Synthetic case | What to inspect |
+|---|---|
+| Kestrel Fabrication | Profit and cash-flow divergence |
+| Serein Assembly | Inventory growth and competing explanations |
+| Fenwick Components | Leverage and a conditional refinancing disclosure |
+| Lark Office Systems | An audit qualification and its evidence scope |
+| Briar Tools | Incompatible filing period and financial-only fallback |
+
+1. Open **My cases → Synthetic Eval Fenwick Components** and compare FY2025 with FY2026.
+2. In **Documents**, open the synthetic FY2026 report and search for `refinancing debt repayment`. Open the passage to inspect its source.
+3. In **Integrated Investigation**, select the reviewed FY2026 filing and prepare the evidence. Open saved report version 1, confirm synthetic export permission and select **Download report PDF**.
+4. Open **Synthetic Eval Briar Tools** and select the older filing to see why the application withholds incompatible documentary evidence.
+
+[Release setup and walkthrough](docs/phase-3.1A-local-release.md) · [Security and recovery runbook](docs/phase-3.0-security-release-readiness.md)
 
 ## Why FinForensics AI?
 
@@ -55,12 +83,12 @@ flowchart TD
     P --> S[Private original files and filing registry]
     S --> D
     S --> X[Bounded native page extraction]
-    X -.-> R[Hybrid retrieval - planned]
-    K[Curated accounting knowledge - planned] -.-> R
-    R -.-> E
+    X --> R[Scoped lexical and optional semantic retrieval]
+    R --> E
+    E --> T[Versioned integrated report and offline PDF]
 ```
 
-Python owns financial calculations. The LLM interprets verified financial evidence. Local lexical search surfaces narrative disclosures, with page provenance and explicit coverage limitations. Documentary LLM interpretation and curated guidance remain future work. [Phase 2.2A search and migration guide](docs/phase-2.2A-chunking.md)
+Python owns financial calculations. Local retrieval surfaces eligible passages with page provenance and coverage limitations. The competition launcher uses lexical retrieval and source-only interpretation. Optional hosted synthesis requires consent, validation and review. The authoritative knowledge infrastructure admits independently signed material. No genuine editions are admitted. [Search and migration guide](docs/phase-2.2A-chunking.md)
 
 ## Research programme
 
@@ -92,40 +120,6 @@ Research findings must be verified and consolidated before implementation. Histo
 | Validation | Pydantic, pytest, generated OpenAPI/TypeScript contracts |
 | Version control | Git, GitHub Actions |
 
-## Getting started (Windows CMD)
-
-For a local judging walkthrough, use the [synthetic competition release setup](docs/phase-3.1A-local-release.md). It builds and starts both services with its own disposable v8 workspace.
-
-Prerequisites: Python 3.13, Node.js 22 or 24, Git.
-
-```cmd
-git clone https://github.com/Sabarnna1/FinForensics-AI.git
-cd FinForensics-AI
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-npm ci
-```
-
-Start the backend in one CMD window:
-
-```cmd
-.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
-```
-
-Start the frontend in another CMD window, from the repository root:
-
-```cmd
-npm run dev
-```
-
-| Service | Local URL |
-|---|---|
-| Dashboard | http://127.0.0.1:3000 |
-| API documentation | http://127.0.0.1:8000/docs |
-| Health check | http://127.0.0.1:8000/api/health |
-
-The repository is private and cloning requires authorised access. The supported release uses a single trusted local operator and loopback-only services. Hosted inference is off by default and source-only investigation needs no API key. See the [security, startup and recovery runbook](docs/phase-3.0-security-release-readiness.md) and the [synthetic demonstration](docs/phase-2.5-evaluation.md#start-the-disposable-demonstration). The [AI setup guide](docs/phase-2.0-llm.md) explains separate provider configuration and consent. Keep credentials local.
-
 ## Analysis workflow
 
 1. Open **Add financials → Original workbooks** and upload one issuer's financial workbooks.
@@ -153,7 +147,9 @@ npm run build
 npm run test:e2e
 ```
 
-The initial repository audit reported 157 passing Python tests, dependency and contract checks, a successful production build, and isolated desktop/mobile browser tests. These are historical development results, not a guarantee of future runs or financial detection accuracy. Some tests require private coursework or original financial workbooks excluded from Git; the browser suite requires Chrome and original TCS workbooks under `references/sample_imports`.
+The [verified local-release checkpoint CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49871568028) reported 517 backend tests passed, nine skipped and two warnings. Frontend checks passed, and eight focused headless release checks passed separately. Some development tests use private coursework or workbooks excluded from Git. The five-case release demonstration is self-contained after installation.
+
+In the [bounded synthetic evaluation](docs/phase-2.5-evaluation.md), 86/86 eligible financial values reconciled, documentary coverage was 5/7, and integrated coverage was 4/6. Semantic retrieval returned unrelated candidates on all five negative queries. Application validation withheld both hosted drafts, and preliminary review found zero grounded and useful leads across nine generated leads. The evaluation establishes no fraud-detection accuracy or independently validated analytical superiority.
 
 After changing API schemas, run `npm run api:generate`. For existing databases, consult the migration guide before upgrading.
 
@@ -216,4 +212,4 @@ The current application is intended for localhost. AI calls are opt-in and send 
 
 **Sabarnna Sen** — data engineering and finance research.
 
-The project is under active development. Public licensing and contribution terms will be decided before an open-source release.
+The competition checkpoint is a local engineering milestone for the continuing academic capstone. Publication and software licensing are separate decisions.

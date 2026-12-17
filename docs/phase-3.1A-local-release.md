@@ -31,6 +31,8 @@ Phase 3.0 checkpoint `9703f3912d24761c0c37a30971f15db3916ca105` passed both priv
 
 ## Submission status
 
+The final local implementation checkpoint is `fd040260374bf1536b746333e099d687299ae02a`. Both private CI jobs passed. A versioned private source archive contains its exact Git blobs. The historical Windows-checkout archive is preserved separately. [Final private CI](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49871568028)
+
 | Item | Status |
 | --- | --- |
 | Local runnable project or live application | The official page accepts a runnable release or a live URL. |
