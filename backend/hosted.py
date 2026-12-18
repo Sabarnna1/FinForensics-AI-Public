@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from ipaddress import ip_address
 from pathlib import Path
+from hmac import compare_digest
 import logging
+import os
 import re
 from secrets import token_hex, token_urlsafe
 import shutil
@@ -19,7 +21,8 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Redire
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .hosted_config import HostedConfig, PAUSE_MARKER, TOKEN, digest, private_directory, storage_layout
+from .hosted_config import HostedConfig, PAUSE_MARKER, TOKEN, digest, enabled, private_directory, storage_layout
+from .hosted_policy import MIB, rules, storage_bytes
 from .local_access import SecurityResponseHeaders
 
 COOKIE = "__Host-finforensics"
@@ -29,18 +32,16 @@ ACCESS = """<!doctype html><html lang="en"><meta charset="utf-8">
 <main><h1>FinForensics AI</h1><h2>Temporary competition workspace</h2>
 <p>Storage is temporary. Closing this page does not delete your workspace.
 To remove it, choose Delete workspace. Download any reports you need first.</p>
-<p>Do not enter confidential information. File uploads and hosted AI are disabled in this preview.</p>
+<p>Do not enter confidential information. The workspace lists the capabilities enabled for this session.</p>
 <form method="post" action="/access">{credential}
 <button>Start investigation</button></form></main></html>"""
 INVITE_FORM = """<label for="invite">Individual invitation code</label>
 <input id="invite" name="invite" type="password" autocomplete="off" required maxlength="43">"""
-# Phase A sends only these bounded JSON operations through the external write
-# boundary. All multipart imports, extraction jobs, and hosted actions are denied.
-PREVIEW_WRITE = re.compile(
-    r"/api/cases/[^/]+/documents/(?:"
-    r"(?:[^/]+/)?integrated/(?:prepare|reconcile|reports(?:/[a-f0-9]+/pdf)?)"
-    r"|[^/]+/lexical/(?:status|search|citation))"
-)
+BODY_DEADLINE = 8
+UPLOAD_RESERVATION = 4 * MIB
+WRITE_RESERVATION = 2 * MIB
+PROVIDER_PAUSE = ".provider-paused"
+MAX_RATE_KEYS = 128
 
 
 def denied(status=403, message="Workspace access denied."):
@@ -67,14 +68,6 @@ def remove_workspace(root, path):
     shutil.rmtree(path)
 
 
-def workspace_disk_bytes(path):
-    total = 0
-    for entry in path.rglob("*"):
-        if not entry.is_symlink() and entry.is_file():
-            total += entry.stat().st_size
-    return total
-
-
 class Workspaces:
     def __init__(self, config, factory, clock=monotonic):
         self.config = config
@@ -85,6 +78,25 @@ class Workspaces:
         self.guard = asyncio.Lock()
         self.slots = asyncio.Semaphore(config.concurrent_requests)
         self.creations = deque()
+        self.clients = {}
+        self.ingesting = asyncio.Semaphore(1)
+        self.reservations = 0
+
+    def admit_client(self, identity, action, maximum):
+        now = self.clock()
+        for key, events in list(self.clients.items()):
+            while events and events[0] <= now - 60:
+                events.popleft()
+            if not events:
+                del self.clients[key]
+        key = (identity, action)
+        if key not in self.clients and len(self.clients) >= MAX_RATE_KEYS:
+            return False
+        events = self.clients.setdefault(key, deque())
+        if len(events) >= maximum:
+            return False
+        events.append(now)
+        return True
 
     def paused(self):
         marker = self.config.root / PAUSE_MARKER
@@ -162,23 +174,40 @@ class Workspaces:
 
 
 async def limited_body(request, maximum):
+    lengths = request.headers.getlist("content-length")
+    transfer = request.headers.getlist("transfer-encoding")
+    if (len(lengths) > 1 or (transfer and (lengths or transfer != ["chunked"]))
+            or lengths and not re.fullmatch(r"0|[1-9][0-9]{0,8}", lengths[0])):
+        raise ValueError("Malformed request framing.")
+    if lengths and int(lengths[0]) > maximum:
+        raise OverflowError
     body = bytearray()
-    async for chunk in request.stream():
-        if len(chunk) + len(body) > maximum:
-            raise ValueError("Request body exceeds the limit.")
-        body.extend(chunk)
+    async with asyncio.timeout(BODY_DEADLINE):
+        async for chunk in request.stream():
+            if len(chunk) + len(body) > maximum:
+                raise OverflowError
+            body.extend(chunk)
+    if lengths and len(body) != int(lengths[0]):
+        raise ValueError("Request length does not match the body.")
     return bytes(body)
 
 
-def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_factory=None):
+def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_factory=None,
+                   provider_settings=None, provider_budget=None):
     """Production factory calls this without test overrides."""
     hostname = urlsplit(config.origin).hostname
     host = urlsplit(config.origin).netloc
+    inference = provider_settings is not None and provider_budget is not None
+    if inference and not config.edge_token:
+        raise ValueError("Hosted inference requires authenticated competition ingress.")
     if workspace_factory is None:
         from .main import create_app
 
         def workspace_factory(database, boundary):
-            return create_app(database, allowed_hosts=[hostname], _workspace_boundary=boundary)
+            dispatch = (provider_budget, database.parent.name) if inference else None
+            return create_app(database, allowed_hosts=[hostname], _workspace_boundary=boundary,
+                              _workspace_provider=provider_settings, _workspace_dispatch=dispatch,
+                              _workspace_extraction=test_uploads)
 
     registry = Workspaces(config, workspace_factory, clock)
 
@@ -219,7 +248,10 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
         if request.headers.get("content-type") != "application/x-www-form-urlencoded":
             return denied(415, "Use the invitation form.")
         try:
-            body = await limited_body(request, 128)
+            if registry.ingesting.locked():
+                return denied(429, "Another request body is being received.")
+            async with registry.ingesting:
+                body = await limited_body(request, 128)
             invite = None
             if config.access_mode == "invitation":
                 fields = parse_qs(body.decode("ascii"), strict_parsing=True, max_num_fields=1)
@@ -228,7 +260,9 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
                     raise ValueError
             elif body:
                 raise ValueError
-        except (ValueError, KeyError, ClientDisconnect):
+        except OverflowError:
+            return denied(413, "The invitation form is too large.")
+        except (ValueError, KeyError, ClientDisconnect, TimeoutError):
             return denied()
         token, status = await registry.create(invite)
         if not token:
@@ -255,12 +289,23 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
             return RedirectResponse("/access", 303)
         return FileResponse(config.frontend / "index.html")
 
+    async def capabilities(request):
+        if not registry.authenticate(request):
+            return denied(401, "Workspace session expired or missing. Open /access.")
+        return JSONResponse({"financial_uploads": config.uploads, "workbooks": False, "pdf_uploads": False,
+                             "hosted_analysis": inference and not (config.root / PROVIDER_PAUSE).exists(),
+                             "idle_minutes": config.idle // 60, "maximum_minutes": config.lifetime // 60})
+
+    async def readiness(_request):
+        return JSONResponse({"status": "ready"})
+
     async def favicon(_request):
         icon = config.frontend / "favicon.ico"
         return FileResponse(icon) if icon.is_file() else denied(404, "Not found.")
 
     app = Starlette(routes=[Route("/", landing), Route("/access", access, methods=["GET", "POST"]),
                             Route("/access/logout", logout, methods=["POST"]), Route("/favicon.ico", favicon),
+                            Route("/workspace/capabilities", capabilities), Route("/readyz", readiness),
                             Mount("/_next/static", app=StaticFiles(directory=config.frontend / "_next" / "static",
                                                                    check_dir=False))],
                     lifespan=lifespan)
@@ -284,6 +329,22 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
         if request.method not in {"GET", "HEAD"} and headers.getlist("origin") != [config.origin]:
             return await denied()(scope, receive, send)
         path = scope["path"]
+        if config.edge_token:
+            secrets = headers.getlist("x-finforensics-edge")
+            identities = headers.getlist("x-finforensics-peer")
+            try:
+                trusted = (len(secrets) == len(identities) == 1
+                           and compare_digest(secrets[0].encode("latin-1"), config.edge_token.encode("ascii")))
+                identity = str(ip_address(identities[0])) if trusted else None
+            except ValueError:
+                identity = None
+            if identity is None:
+                return await denied()(scope, receive, send)
+            if path.startswith("/api/") or path == "/access" and request.method == "POST":
+                action = "creation" if path == "/access" else "write" if request.method == "POST" else "read"
+                cap = min(2, config.edge_rate) if action == "creation" else config.edge_rate
+                if not registry.admit_client(identity, action, cap):
+                    return await denied(429, "Too many requests. Try again in a minute.")(scope, receive, send)
         if registry.paused() and path != "/access/logout":
             return await denied(503, "Competition workspaces are paused.")(scope, receive, send)
         inner_scope = {**scope, "scheme": "https"}
@@ -293,28 +354,20 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
         workspace = registry.authenticate(request)
         if workspace is None:
             return await denied(401, "Workspace session expired or missing. Open /access.")(scope, receive, send)
-        if (re.search(r"/(?:hosted|synthesis)(?:/|$)", path)
+        if (not inference and re.search(r"/(?:hosted|synthesis)(?:/|$)", path)
                 or re.search(r"/ai-brief(?:/regenerate)?$", path)
                 or re.search(r"/cleanup/?$", path)):
             return await denied()(scope, receive, send)
-        if request.method not in {"GET", "HEAD"} and not test_uploads:
-            if (request.method != "POST" or not PREVIEW_WRITE.fullmatch(path)
-                    or headers.get("content-type", "").split(";")[0] != "application/json"):
-                return await denied(403, "Uploads and administrative actions are disabled.")(scope, receive, send)
-            try:
-                body = await limited_body(request, 128_000)
-            except (ValueError, ClientDisconnect):
-                return await denied(413, "The request is too large or incomplete.")(scope, receive, send)
-
-            original_receive = receive
-            delivered = False
-
-            async def receive():
-                nonlocal delivered
-                if not delivered:
-                    delivered = True
-                    return {"type": "http.request", "body": body, "more_body": False}
-                return await original_receive()
+        rule = rules(request.method, path, uploads=config.uploads, inference=inference)
+        if not test_uploads and rule is None:
+            return await denied(403, "This route is disabled in competition mode.")(scope, receive, send)
+        if not test_uploads and rule[1] and (len(headers.getlist("content-type")) != 1
+                or headers["content-type"].split(";", 1)[0] != rule[1]
+                or headers.get("content-encoding", "identity") != "identity"):
+            return await denied(415, "Unsupported competition request content type.")(scope, receive, send)
+        if not test_uploads and not rule[0] and (
+                headers.getlist("content-length") not in ([], ["0"]) or "transfer-encoding" in headers):
+            return await denied(400, "This route does not accept a request body.")(scope, receive, send)
 
         if not registry.permitted(workspace):
             return await denied(401, "Workspace session expired. Open /access.")(scope, receive, send)
@@ -322,6 +375,7 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
             return await denied(429, "The workspace is busy. Try again.")(scope, receive, send)
         workspace.requests += 1
         lane = slot = False
+        reservation = 0
         try:
             try:
                 async with asyncio.timeout(6):
@@ -335,13 +389,41 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
                 return await denied(401, "Workspace session expired. Open /access.")(scope, receive, send)
             if registry.paused():
                 return await denied(503, "Competition workspaces are paused.")(scope, receive, send)
-            if request.method == "POST" and not test_uploads and not path.endswith("/pdf"):
+            if not test_uploads and rule[0]:
+                requested = UPLOAD_RESERVATION if rule[1] == "multipart/form-data" else WRITE_RESERVATION
+                if not path.endswith("/pdf"):
+                    try:
+                        too_full = (storage_bytes(workspace.path) + requested > config.workspace_bytes
+                                    or storage_bytes(config.root) + registry.reservations + requested > config.global_bytes)
+                    except OSError:
+                        return await denied(503, "Workspace storage unavailable.")(scope, receive, send)
+                    if too_full:
+                        return await denied(507, "Workspace storage limit reached. Download reports before deletion.")(scope, receive, send)
+                    reservation = requested
+                    registry.reservations += requested
+
                 try:
-                    usage = workspace_disk_bytes(workspace.path)
-                except OSError:
-                    return await denied(503, "Workspace storage unavailable.")(scope, receive, send)
-                if usage >= config.workspace_bytes:
-                    return await denied(507, "Workspace storage limit reached. Download reports before deletion.")(scope, receive, send)
+                    async with asyncio.timeout(BODY_DEADLINE + 1):
+                        async with registry.ingesting:
+                            body = await limited_body(request, rule[0])
+                except TimeoutError:
+                    return await denied(408, "The request body was not received in time.")(scope, receive, send)
+                except OverflowError:
+                    return await denied(413, "The request is above the competition limit.")(scope, receive, send)
+                except (ValueError, ClientDisconnect):
+                    return await denied(400, "The request body was malformed or incomplete.")(scope, receive, send)
+                original_receive = receive
+                delivered = False
+
+                async def receive():
+                    nonlocal delivered
+                    if not delivered:
+                        delivered = True
+                        return {"type": "http.request", "body": body, "more_body": False}
+                    return await original_receive()
+
+                if registry.paused() or not registry.permitted(workspace):
+                    return await denied(403, "Workspace access ended before processing.")(scope, receive, send)
             workspace.touched = clock()
             try:
                 await workspace.api({**inner_scope, "finforensics.workspace": workspace.boundary}, receive, send)
@@ -349,6 +431,7 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
                 # FastAPI emits its generic 500 before propagating an unhandled error.
                 logging.getLogger(__name__).error("Competition workspace request failed.")
         finally:
+            registry.reservations -= reservation
             if slot:
                 registry.slots.release()
             if lane:
@@ -359,4 +442,21 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
 
 
 def create_hosted_app():
-    return create_gateway(HostedConfig.from_env())
+    config = HostedConfig.from_env()
+    if not enabled("FINFORENSICS_HOSTED_INFERENCE"):
+        return create_gateway(config)
+    from .hosted_budget import BudgetLimits, ProviderBudget
+    from .providers import Settings
+
+    settings = Settings(enabled=True, api_key=os.getenv("FINFORENSICS_HOSTED_GROQ_KEY", ""),
+                        input_tokens=5500, output_tokens=1500, retries=0)
+    if not settings.status().configured:
+        raise ValueError("Configure the dedicated hosted provider secret before activating inference.")
+    path = Path(os.getenv("FINFORENSICS_HOSTED_LEDGER", ""))
+    if path.is_relative_to(config.root) or path.parent.stat().st_dev == config.root.stat().st_dev:
+        raise ValueError("Keep the provider ledger on dedicated persistent storage outside temporary workspaces.")
+    limits = BudgetLimits(total_requests=int(os.getenv("FINFORENSICS_HOSTED_AI_REQUESTS", "8")),
+                          total_tokens=int(os.getenv("FINFORENSICS_HOSTED_AI_TOKENS", "56000")))
+    ledger = ProviderBudget(path, limits, lambda: any((config.root / marker).exists()
+                            for marker in (PAUSE_MARKER, PROVIDER_PAUSE)))
+    return create_gateway(config, provider_settings=settings, provider_budget=ledger)

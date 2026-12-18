@@ -151,7 +151,7 @@ class DocumentInvestigation:
                                 groq_request_tokens=min(settings.groq_request_tokens, 7000))
         self.hosted_enabled = hosted_enabled and settings.provider == "groq" and self.settings.status().configured and (
             settings.model == "openai/gpt-oss-20b" and settings.response_mode == "strict_schema")
-        self.hosted_provider = hosted_provider or GroqProvider(self.settings)
+        self.hosted_provider = hosted_provider or GroqProvider(self.settings, dispatch_context=getattr(briefs, "dispatch_context", None))
         self.mock = DocumentaryMock()
         self.sessions = OrderedDict()
         self.lock = Lock()

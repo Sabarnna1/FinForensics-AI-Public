@@ -1,6 +1,6 @@
 """Explicit competition gateway configuration and offline invitations."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -10,10 +10,19 @@ import stat
 from time import time
 from urllib.parse import urlsplit
 
+from .hosted_policy import verify_hard_storage
+
 MODE = "competition-hosted"
 ROOT_MARKER = ".finforensics-competition-v1"
 PAUSE_MARKER = ".hosting-paused"
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
+
+
+def enabled(name):
+    value = os.getenv(name, "0")
+    if value not in {"0", "1"}:
+        raise ValueError("Competition feature gates accept only 0 or 1.")
+    return value == "1"
 
 
 def release_mode():
@@ -80,7 +89,11 @@ class HostedConfig:
     access_mode: str = "anonymous"
     creations_per_minute: int = 4
     concurrent_requests: int = 2
-    workspace_bytes: int = 64 * 1024 * 1024
+    workspace_bytes: int = 32 * 1024 * 1024
+    uploads: bool = False
+    global_bytes: int = 128 * 1024 * 1024
+    edge_token: str = field(default="", repr=False)
+    edge_rate: int = 24
 
     def __post_init__(self):
         try:
@@ -110,6 +123,15 @@ class HostedConfig:
                 or not 1 <= self.concurrent_requests <= 8
                 or not 8 * 1024 * 1024 <= self.workspace_bytes <= 256 * 1024 * 1024):
             raise ValueError("Invalid hosted access or resource configuration.")
+        if not (16 * 1024**2 <= self.global_bytes <= 256 * 1024**2
+                and self.workspace_bytes <= self.global_bytes and 2 <= self.edge_rate <= 120):
+            raise ValueError("Invalid competition global storage or edge rate limit.")
+        if self.edge_token and not TOKEN.fullmatch(self.edge_token):
+            raise ValueError("Use a random 32-byte base64url competition edge token.")
+        if self.uploads:
+            if not self.edge_token:
+                raise ValueError("Uploads require an authenticated competition ingress.")
+            verify_hard_storage(self.root, self.global_bytes)
 
     @classmethod
     def from_env(cls):
@@ -124,4 +146,8 @@ class HostedConfig:
                    os.getenv("FINFORENSICS_HOSTED_ACCESS", "anonymous"),
                    int(os.getenv("FINFORENSICS_HOSTED_CREATIONS_PER_MINUTE", "4")),
                    int(os.getenv("FINFORENSICS_HOSTED_CONCURRENCY", "2")),
-                   int(os.getenv("FINFORENSICS_HOSTED_WORKSPACE_BYTES", str(64 * 1024 * 1024))))
+                   int(os.getenv("FINFORENSICS_HOSTED_WORKSPACE_BYTES", str(32 * 1024 * 1024))),
+                   enabled("FINFORENSICS_HOSTED_UPLOADS"),
+                   int(os.getenv("FINFORENSICS_HOSTED_GLOBAL_BYTES", str(128 * 1024 * 1024))),
+                   os.getenv("FINFORENSICS_HOSTED_EDGE_TOKEN", ""),
+                   int(os.getenv("FINFORENSICS_HOSTED_EDGE_RATE", "24")))

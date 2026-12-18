@@ -50,6 +50,15 @@ function Methodology() {
 
 export default function Dashboard() {
   const [view, setView] = useState<View>("overview");
+  const [hosted, setHosted] = useState<{ financial_uploads: boolean; hosted_analysis: boolean;
+    idle_minutes: number; maximum_minutes: number } | null>(null);
+  useEffect(() => {
+    if (!HOSTED_WORKSPACE) return;
+    const controller = new AbortController();
+    request<NonNullable<typeof hosted>>("/workspace/capabilities", { signal: controller.signal })
+      .then(setHosted).catch(() => {});
+    return () => controller.abort();
+  }, []);
   const [synthetic, setSynthetic] = useState(true);
   const [list, setList] = useState<Summary[]>([]);
   const [catalog, setCatalog] = useState<FieldCatalog | null>(null);
@@ -218,14 +227,20 @@ export default function Dashboard() {
         <div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={13}/><strong>{title}</strong></div>
         <div className="top-actions">
           <div className="segmented" role="group" aria-label="Dataset"><button aria-pressed={synthetic} onClick={() => dataset(true)}>Synthetic demo</button><button aria-pressed={!synthetic} onClick={() => dataset(false)}>My cases</button></div>
-          {!HOSTED_WORKSPACE && <button className="button primary" disabled={!catalog} onClick={() => setDialog("import")}><Icon name="plus"/>Add financials</button>}
+          {(!HOSTED_WORKSPACE || hosted?.financial_uploads) && <button className="button primary" disabled={!catalog} onClick={() => setDialog("import")}><Icon name="plus"/>Add financials</button>}
         </div>
       </header>
       <main>
         {HOSTED_WORKSPACE && <section className="panel" aria-label="Temporary hosted workspace">
           <strong>Temporary hosted workspace</strong>
           <p>Download reports before deleting your workspace. Closing the browser does not delete it.</p>
-          <p>Do not enter confidential information. Uploads and hosted AI are disabled in this preview.</p>
+          {hosted && <p>Expires after {hosted.idle_minutes} minutes of inactivity or {hosted.maximum_minutes} minutes total.</p>}
+          <p>Do not enter confidential information. {hosted?.financial_uploads
+            ? "CSV and manual financial entry are available. Workbook and PDF uploads are unavailable."
+            : "File uploads are unavailable."}</p>
+          <p>{hosted?.hosted_analysis
+            ? "Documentary and integrated AI leads require consent and review. Financial results are deterministic."
+            : "Hosted AI is disabled. Financial results are deterministic."}</p>
           <form action="/access/logout" method="post"><button className="button outline" type="submit">Delete workspace</button></form>
         </section>}
         {error && <div className="error-banner" role="alert"><Icon name="alert"/><span>{error}</span>
@@ -397,7 +412,7 @@ export default function Dashboard() {
         <footer><span>FinForensics AI</span><span>Research screening for Indian equities and IPOs</span></footer>
       </main>
     </div>
-    {catalog && (dialog === "import" || dialog === "edit" && active) && <ImportDialog catalog={catalog} onClose={() => setDialog(null)} saved={onSaved}
+    {catalog && (dialog === "import" || dialog === "edit" && active) && <ImportDialog csvOnly={HOSTED_WORKSPACE} catalog={catalog} onClose={() => setDialog(null)} saved={onSaved}
       existing={dialog === "edit" ? active?.case : undefined} editPeriod={dialog === "edit" && period ?
         { year: period.year, basis: period.basis, currency: period.currency } : undefined}/>}
     {dialog === "digits" && active && period && <DigitsDialog id={active.id} years={availableYears} year={period.year} basis={period.basis} currency={period.currency}

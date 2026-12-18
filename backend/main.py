@@ -163,15 +163,20 @@ def staged_request_body():
 def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, allowed_hosts=None,
                llm_settings=None, brief_provider=None, document_limits=None, embedding_runtime=None,
                knowledge_factory=Knowledge.from_env, documentary_hosted=None, documentary_provider=None,
-               integrated_hosted=None, integrated_provider=None, _workspace_boundary=None):
+               integrated_hosted=None, integrated_provider=None, _workspace_boundary=None,
+               _workspace_provider=None, _workspace_dispatch=None, _workspace_extraction=True):
     hosted = _workspace_boundary is not None
     if hosted:
         if database_path is None or allowed_hosts is None:
             raise ValueError("An isolated workspace requires explicit storage and Host policy.")
         origins = []
-        llm_settings = Settings()
+        llm_settings = _workspace_provider or Settings()
+        if llm_settings.enabled != (_workspace_dispatch is not None) or llm_settings.retries and llm_settings.enabled:
+            raise ValueError("Hosted provider requires explicit zero-retry dispatch accounting.")
         brief_provider = documentary_provider = integrated_provider = None
-        documentary_hosted = integrated_hosted = False
+        documentary_hosted = integrated_hosted = llm_settings.enabled
+        staging_limits = StagingLimits(ttl=300, count=1, bytes=2 * 1024**2)
+        document_limits = DocumentLimits(file_bytes=8 * 1024**2, max_pages=400, stage_seconds=300, stages=1)
         embedding_runtime = EmbeddingRuntime(False, None)
         knowledge_factory = lambda store: Knowledge(store, None, None, ())
     else:
@@ -189,7 +194,11 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
         documentary_hosted = os.getenv("DOCUMENTARY_HOSTED_ENABLED", "false").strip().lower() in {"true", "1"}
     if integrated_hosted is None:
         integrated_hosted = os.getenv("INTEGRATED_HOSTED_ENABLED", "false").strip().lower() in {"true", "1"}
-    briefs = BriefService(llm_settings, brief_provider or create_provider(llm_settings))
+    # Phase 3.5B keeps financial Groq dispatch disabled. Its local consent is a
+    # boolean rather than a fingerprinted, single-use outbound packet approval.
+    briefs = BriefService(llm_settings, None if hosted else brief_provider or create_provider(llm_settings))
+    if hosted:
+        briefs.dispatch_context = _workspace_dispatch
     reports = ReportService(repository, briefs)
     documents = DocumentStore(repository, document_limits or DocumentLimits.from_env())
     extractions = DocumentExtraction(documents)
@@ -219,20 +228,23 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
             if repository.schema_version != VERSION:
                 raise DatabaseError("Hosted workspaces require the current storage schema.")
         cleanup_task = asyncio.create_task(reap_uploads())
-        document_cleanup_task = asyncio.create_task(expire_document_uploads())
-        extraction_thread = extractions.start()
+        use_extraction = not hosted or _workspace_extraction
+        document_cleanup_task = asyncio.create_task(expire_document_uploads()) if use_extraction else None
+        extraction_thread = extractions.start() if use_extraction else None
         try:
             yield
         finally:
-            extractions.stop.set()
-            extractions.wake.set()
             cleanup_task.cancel()
-            document_cleanup_task.cancel()
+            if extraction_thread is not None:
+                extractions.stop.set()
+                extractions.wake.set()
+                document_cleanup_task.cancel()
             with suppress(asyncio.CancelledError):
                 await cleanup_task
-            with suppress(asyncio.CancelledError):
-                await document_cleanup_task
-            await run_in_threadpool(extraction_thread.join)
+            if extraction_thread is not None:
+                with suppress(asyncio.CancelledError):
+                    await document_cleanup_task
+                await run_in_threadpool(extraction_thread.join)
             await run_in_threadpool(embedding_runtime.close)
 
     application = FastAPI(title="FinForensics AI", version="0.3.0", lifespan=lifespan, max_body_size=REQUEST_LIMIT)
@@ -332,7 +344,8 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     @application.get("/api/ai/status", response_model=BriefStatus)
     def ai_status(response: Response):
         response.headers["Cache-Control"] = "no-store"
-        return briefs.status().model_copy(update={"report_history": reports.store.available})
+        status = Settings().status() if hosted else briefs.status()
+        return status.model_copy(update={"report_history": reports.store.available})
 
     def check_brief_range(selection):
         if not 0 <= selection.end - selection.start < MAX_BRIEF_YEARS:

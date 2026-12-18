@@ -1,0 +1,33 @@
+name: Competition Linux container
+on:
+  push:
+    branches:
+      - feature/competition-hosted-mvp
+permissions:
+  contents: read
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build --tag finforensics-competition:test .
+      - name: Verify the packaged private edge and hard Linux storage gate
+        run: |
+          docker run --detach --name finforensics-smoke --memory=1g --cpus=2 --pids-limit=96 \
+            --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --tmpfs /run/finforensics:rw,nodev,nosuid,noexec,size=128m,mode=0700,uid=10001,gid=10001 \
+            -p 127.0.0.1:18080:8080 -e FINFORENSICS_HOSTED_ORIGIN=https://judge.example \
+            -e FINFORENSICS_HOSTED_UPLOADS=1 finforensics-competition:test
+          trap 'docker rm -f finforensics-smoke >/dev/null' EXIT
+          python3 scripts/smoke_competition_container.py
+          docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}} {{.PIDs}}' finforensics-smoke
+          docker exec finforensics-smoke df -k /run/finforensics
+      - name: Confirm ordinary ephemeral storage cannot enable uploads
+        run: |
+          rc=0
+          timeout 20s docker run --rm --name finforensics-no-quota \
+            -e FINFORENSICS_HOSTED_ORIGIN=https://judge.example \
+            -e FINFORENSICS_HOSTED_UPLOADS=1 finforensics-competition:test || rc=$?
+          docker rm -f finforensics-no-quota >/dev/null 2>&1 || true
+          test "$rc" -eq 1

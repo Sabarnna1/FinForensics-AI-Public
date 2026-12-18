@@ -134,7 +134,7 @@ def test_parallel_and_active_revocation(config):
                 return JSONResponse({"ok": True})
         return app
 
-    gateway = create_gateway(config, workspace_factory=factory)
+    gateway = create_gateway(config, workspace_factory=factory, test_uploads=True)
     with browser(gateway) as a, ThreadPoolExecutor(max_workers=1) as pool:
         b = browser(gateway)
         b.portal = a.portal

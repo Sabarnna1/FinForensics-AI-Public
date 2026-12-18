@@ -212,10 +212,10 @@ type RowMap = Record<string, { sheet: string; row: number }>;
 type SheetColumns = Record<string, number[]>;
 const normalize = (value: string) => value.trim().toLowerCase().replaceAll(" ", "_");
 
-export function ImportDialog({ catalog, onClose, saved, existing, editPeriod }: {
-  catalog: FieldCatalog; onClose: () => void; saved: (id: string, message?: string) => void; existing?: CompanyCase; editPeriod?: PeriodSelection;
+export function ImportDialog({ catalog, onClose, saved, existing, editPeriod, csvOnly = false }: {
+  catalog: FieldCatalog; onClose: () => void; saved: (id: string, message?: string) => void; existing?: CompanyCase; editPeriod?: PeriodSelection; csvOnly?: boolean;
 }) {
-  const [tab, setTab] = useState<"manual" | "csv" | "excel" | "workbooks">(existing ? "manual" : "workbooks");
+  const [tab, setTab] = useState<"manual" | "csv" | "excel" | "workbooks">(existing ? "manual" : csvOnly ? "csv" : "workbooks");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [header, setHeader] = useState(1);
@@ -273,7 +273,8 @@ export function ImportDialog({ catalog, onClose, saved, existing, editPeriod }: 
 
   return <Modal title={existing ? "Edit financial statements" : "Add financial statements"} close={onClose}>
     {!existing && <div className="segmented import-tabs" aria-label="Input method">
-      {([["workbooks", "Original workbooks"], ["csv", "CSV upload"], ["excel", "Excel manual mapping"], ["manual", "Manual entry"]] as const).map(([key, label]) =>
+      {([["workbooks", "Original workbooks"], ["csv", "CSV upload"], ["excel", "Excel manual mapping"], ["manual", "Manual entry"]] as const)
+        .filter(([key]) => !csvOnly || key === "csv" || key === "manual").map(([key, label]) =>
         <button type="button" key={key} aria-pressed={tab === key} disabled={busy} onClick={() => chooseTab(key)}>{label}</button>)}
     </div>}
     {tab === "manual" ? <Manual catalog={catalog} existing={existing} saved={saved} editPeriod={editPeriod}/> : tab === "workbooks" ? <WorkbookForm catalog={catalog} saved={saved}/> :
@@ -281,12 +282,12 @@ export function ImportDialog({ catalog, onClose, saved, existing, editPeriod }: 
         <p>{tab === "csv" ? "Use one row per company and fiscal year. Include filing references and use ₹ crore." : "Upload a worksheet with fiscal years in rows, or map statement line items across sheets with years in columns."}</p>
         <div className="flex flex-wrap gap-3">
           <a className="button outline" download href={API + "/api/templates/financials.csv?blank=true"}><Icon name="download"/> Blank CSV template</a>
-          <a className="button outline" download href={API + "/api/templates/financials.xlsx?blank=true"}><Icon name="download"/> Blank Excel template</a>
-          <a className="text-link self-center" download href={API + "/api/templates/financials.xlsx"}>Excel example</a>
+          {!csvOnly && <><a className="button outline" download href={API + "/api/templates/financials.xlsx?blank=true"}><Icon name="download"/> Blank Excel template</a>
+          <a className="text-link self-center" download href={API + "/api/templates/financials.xlsx"}>Excel example</a></>}
         </div>
         <FilePicker title="Financial statements file" key={tab} files={file ? [file] : []} required
           accept={tab === "csv" ? ".csv,text/csv" : ".xlsx,.xls"} formats={tab === "csv" ? "CSV" : "XLSX or XLS"}
-          maxBytes={financialFileBytes} processing={fileActivity} disabled={busy} onFiles={files => {
+          maxBytes={csvOnly ? 500 * 1024 : financialFileBytes} processing={fileActivity} disabled={busy} onFiles={files => {
             const chosen = files[0] ?? null;
             setFile(chosen); setPreview(null); setFieldRows({}); setSheetColumns({}); setError("");
             if (tab === "excel" && chosen) void inspect(chosen);

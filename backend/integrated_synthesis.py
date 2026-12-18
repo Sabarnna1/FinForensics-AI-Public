@@ -162,7 +162,7 @@ class IntegratedSynthesis:
                                 output_tokens=min(s.output_tokens, 1500), groq_request_tokens=min(s.groq_request_tokens, 7000))
         self.enabled = (enabled and s.status().configured and s.provider == "groq" and s.model == "openai/gpt-oss-20b"
                         and s.response_mode == "strict_schema" and s.integrated_reasoning_effort in REASONING_EFFORTS)
-        self.provider = provider or GroqProvider(self.settings)
+        self.provider = provider or GroqProvider(self.settings, dispatch_context=getattr(briefs, "dispatch_context", None))
         self.injected = provider is not None
         self.pending = OrderedDict()
         self.lock = Lock()

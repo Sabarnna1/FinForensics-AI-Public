@@ -337,15 +337,30 @@ def bad_request_detail(error):
 
 
 class GroqProvider:
-    def __init__(self, settings, *, transport=None):
+    def __init__(self, settings, *, transport=None, dispatch_context=None):
         self.settings = settings
         self.transport = transport
+        self.dispatch_context = dispatch_context
+        if dispatch_context and settings.retries:
+            raise ValueError("Budgeted provider dispatch requires zero automatic retries.")
 
     async def generate(self, system, user):
         payload = completion_payload(self.settings, system, user, response_format(self.settings.response_mode))
         return await self.complete(payload)
 
     async def complete(self, payload):
+        if not self.dispatch_context:
+            return await self._complete(payload)
+        ledger, workspace = self.dispatch_context
+        reservation = ledger.reserve(workspace, self.settings.request_target)
+        result = None
+        try:
+            result = await self._complete(payload)
+            return result
+        finally:
+            ledger.finish(reservation, result.usage if result else None)
+
+    async def _complete(self, payload):
         settings = self.settings
         async with httpx.AsyncClient(timeout=settings.timeout, trust_env=False, transport=self.transport,
                                     follow_redirects=False, headers={"Authorization": f"Bearer {settings.api_key}"}) as client:

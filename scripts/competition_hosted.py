@@ -30,6 +30,10 @@ def main():
         sub.add_argument("root", type=Path)
         if command == "invite":
             sub.add_argument("--ttl", type=int, default=86400)
+    ledger = commands.add_parser("initialize-provider-ledger")
+    ledger.add_argument("path", type=Path)
+    for command in ("pause-provider", "resume-provider"):
+        commands.add_parser(command).add_argument("root", type=Path)
     commands.add_parser("serve")
     args = parser.parse_args()
     if args.command == "initialize":
@@ -41,6 +45,20 @@ def main():
         storage_layout(args.root)
         marker = args.root / PAUSE_MARKER
         if args.command == "pause":
+            with marker.open("x"):
+                pass
+        else:
+            marker.unlink()
+    elif args.command == "initialize-provider-ledger":
+        from backend.hosted_budget import initialize_ledger
+
+        initialize_ledger(args.path)
+    elif args.command in {"pause-provider", "resume-provider"}:
+        from backend.hosted import PROVIDER_PAUSE
+
+        storage_layout(args.root)
+        marker = args.root / PROVIDER_PAUSE
+        if args.command == "pause-provider":
             with marker.open("x"):
                 pass
         else:
