@@ -58,9 +58,24 @@ class LocalOperatorAccess:
         await response(scope, receive, send)
 
 
-class SecurityResponseHeaders:
-    def __init__(self, app):
+class WorkspaceGatewayOnly:
+    """Require a process-local capability that is never derived from HTTP input."""
+
+    def __init__(self, app, boundary):
         self.app = app
+        self.boundary = boundary
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("finforensics.workspace") is not self.boundary:
+            await JSONResponse({"detail": "Workspace gateway required."}, status_code=403)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+class SecurityResponseHeaders:
+    def __init__(self, app, *, referrer_policy="no-referrer"):
+        self.app = app
+        self.referrer_policy = referrer_policy
 
     async def __call__(self, scope, receive, send):
         async def secured(message):
@@ -69,7 +84,7 @@ class SecurityResponseHeaders:
                 headers["Cache-Control"] = "no-store"
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["X-Frame-Options"] = "DENY"
-                headers["Referrer-Policy"] = "no-referrer"
+                headers["Referrer-Policy"] = self.referrer_policy
                 if scope["path"].startswith("/api/"):
                     headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
             await send(message)

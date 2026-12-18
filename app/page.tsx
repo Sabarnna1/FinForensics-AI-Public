@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API, downloadCsv, fixed, request, type Detail, type FieldCatalog, type Summary } from "./api";
+import { API, HOSTED_WORKSPACE, downloadCsv, fixed, request, type Detail, type FieldCatalog, type Summary } from "./api";
 import { DigitsDialog, ImportDialog } from "./entry";
 import { DigitPanel, FinancialContext, RatioTable, ReceivablesComparisonPanel, StatementEvidence, TrendChart } from "./evidence";
 import { RevisionHistory } from "./revisions";
@@ -218,10 +218,16 @@ export default function Dashboard() {
         <div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={13}/><strong>{title}</strong></div>
         <div className="top-actions">
           <div className="segmented" role="group" aria-label="Dataset"><button aria-pressed={synthetic} onClick={() => dataset(true)}>Synthetic demo</button><button aria-pressed={!synthetic} onClick={() => dataset(false)}>My cases</button></div>
-          <button className="button primary" disabled={!catalog} onClick={() => setDialog("import")}><Icon name="plus"/>Add financials</button>
+          {!HOSTED_WORKSPACE && <button className="button primary" disabled={!catalog} onClick={() => setDialog("import")}><Icon name="plus"/>Add financials</button>}
         </div>
       </header>
       <main>
+        {HOSTED_WORKSPACE && <section className="panel" aria-label="Temporary hosted workspace">
+          <strong>Temporary hosted workspace</strong>
+          <p>Download reports before deleting your workspace. Closing the browser does not delete it.</p>
+          <p>Do not enter confidential information. Uploads and hosted AI are disabled in this preview.</p>
+          <form action="/access/logout" method="post"><button className="button outline" type="submit">Delete workspace</button></form>
+        </section>}
         {error && <div className="error-banner" role="alert"><Icon name="alert"/><span>{error}</span>
           <button className="button outline" onClick={() => { setLoading(true); setRevision(value => value + 1); }}>Retry</button></div>}
         {view === "methodology" ? <Methodology/> : <>

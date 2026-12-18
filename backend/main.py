@@ -41,7 +41,7 @@ from .imports import csv_cases, csv_digit_values, excel_cases, excel_digit_value
 from .local_access import BrowserWriteOrigin, LocalOperatorAccess, SecurityResponseHeaders, is_document_path, loopback_origins
 from .models import COLUMNS, DOCUMENTED_FIELDS, FIELDS, METADATA, OPTIONAL_METADATA, CompanyCase, DigitSample, non_finite_amount
 from .store import PeriodConflict, Repository, case_id, read_sample
-from .store_schema import DatabaseError, sqlite
+from .store_schema import DatabaseError, VERSION, sqlite
 from .document_routes import document_error_response, document_router
 from .document_storage import DocumentError, DocumentLimits
 from .document_store import DocumentStore
@@ -52,7 +52,10 @@ from .staging import StagingError, StagingLimits, WorkbookStaging
 from .workbooks import direct_case, mapped_case, preview_direct, scan_workbooks
 from .exports import CSV_MEDIA, XLSX_MEDIA, export_case, export_revisions
 
-load_dotenv()
+from .hosted_config import MODE, release_mode
+
+if release_mode() == "local":
+    load_dotenv()
 FILE_LIMIT = 5_000_000
 WORKBOOK_BATCH_LIMIT = 25_000_000
 REQUEST_LIMIT = 26_000_000
@@ -160,10 +163,21 @@ def staged_request_body():
 def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, allowed_hosts=None,
                llm_settings=None, brief_provider=None, document_limits=None, embedding_runtime=None,
                knowledge_factory=Knowledge.from_env, documentary_hosted=None, documentary_provider=None,
-               integrated_hosted=None, integrated_provider=None):
-    if os.getenv("FINFORENSICS_RELEASE_MODE", "local").strip().lower() != "local":
-        raise ValueError("Only the local operator release mode is enabled.")
-    origins = loopback_origins(os.getenv("FINFORENSICS_CORS_ORIGINS", DEFAULT_ORIGINS))
+               integrated_hosted=None, integrated_provider=None, _workspace_boundary=None):
+    hosted = _workspace_boundary is not None
+    if hosted:
+        if database_path is None or allowed_hosts is None:
+            raise ValueError("An isolated workspace requires explicit storage and Host policy.")
+        origins = []
+        llm_settings = Settings()
+        brief_provider = documentary_provider = integrated_provider = None
+        documentary_hosted = integrated_hosted = False
+        embedding_runtime = EmbeddingRuntime(False, None)
+        knowledge_factory = lambda store: Knowledge(store, None, None, ())
+    else:
+        if release_mode() != "local":
+            raise ValueError("This entrypoint requires local operator release mode.")
+        origins = loopback_origins(os.getenv("FINFORENSICS_CORS_ORIGINS", DEFAULT_ORIGINS))
     repository = Repository(database_path or os.getenv("FINFORENSICS_DB", "data/finforensics.sqlite3"))
     project = Path(__file__).resolve().parents[1]
     if any(repository.path.is_relative_to(project / directory) for directory in ("public", "out", ".next")):
@@ -196,7 +210,14 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
 
     @asynccontextmanager
     async def lifespan(_application):
+        if hosted and repository.path.exists():
+            raise DatabaseError("Expected a new competition workspace database.")
         await run_in_threadpool(repository.initialize)
+        if hosted:
+            await run_in_threadpool(repository.migrate_integrated)
+            await run_in_threadpool(repository.initialize)
+            if repository.schema_version != VERSION:
+                raise DatabaseError("Hosted workspaces require the current storage schema.")
         cleanup_task = asyncio.create_task(reap_uploads())
         document_cleanup_task = asyncio.create_task(expire_document_uploads())
         extraction_thread = extractions.start()
@@ -222,7 +243,11 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     application.add_middleware(CORSMiddleware, allow_origins=origins,
                                allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"], expose_headers=["Retry-After"])
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts, www_redirect=False)
-    application.add_middleware(LocalOperatorAccess, test_transport=database_path is not None)
+    application.add_middleware(LocalOperatorAccess, test_transport=database_path is not None and not hosted)
+    if hosted:
+        from .local_access import WorkspaceGatewayOnly
+        application.add_middleware(WorkspaceGatewayOnly, boundary=_workspace_boundary)
+        application.router.lifespan_context = lifespan
     application.add_middleware(SecurityResponseHeaders)
     demo = {case_id(case): case for case in demo_cases()}
 
@@ -698,4 +723,6 @@ def create_app(database_path=None, *, cache_enabled=True, staging_limits=None, a
     return application
 
 
-app = create_app()
+# The workspace factory can be imported by the hosted gateway without constructing
+# a local repository. The local uvicorn entrypoint is unavailable in hosted mode.
+app = None if release_mode() == MODE else create_app()

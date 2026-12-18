@@ -31,7 +31,9 @@ export type RevisionPage = Schemas["RevisionPage"];
 export type RevisionEntry = Schemas["RevisionEntry"];
 export type RevisionField = Schemas["RevisionField"];
 
-export const API = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+export const HOSTED_WORKSPACE = process.env.FINFORENSICS_FRONTEND_MODE === "competition-hosted";
+export const API = HOSTED_WORKSPACE ? "" :
+  (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string, readonly diagnostic?: unknown, readonly retryAfter?: number) {
@@ -47,6 +49,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error("Could not reach the FastAPI server. Check that it is running.");
   }
   if (!response.ok) {
+    if (HOSTED_WORKSPACE && response.status === 401) window.location.assign("/access");
     const payload = await response.json().catch(() => null);
     const detail = payload?.detail;
     const messages = Array.isArray(detail) ? detail.slice(0, 4).flatMap((item: unknown) => {

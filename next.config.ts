@@ -1,14 +1,21 @@
 import type { NextConfig } from "next";
 
-if ((process.env.FINFORENSICS_RELEASE_MODE ?? "local").trim().toLowerCase() !== "local"
-  || process.env.FINFORENSICS_STATIC === "1") {
-  throw new Error("Only the local operator release mode is enabled.");
+const mode = (process.env.FINFORENSICS_RELEASE_MODE ?? "local").trim().toLowerCase();
+const hosted = mode === "competition-hosted";
+if (!["local", "competition-hosted"].includes(mode) || process.env.FINFORENSICS_STATIC === "1") {
+  throw new Error("Unsupported release mode.");
 }
 
-const api = new URL(process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000");
-if (!["localhost", "127.0.0.1"].includes(api.hostname) || !["http:", "https:"].includes(api.protocol)
-  || api.username || api.password || api.pathname !== "/" || api.search || api.hash) {
-  throw new Error("NEXT_PUBLIC_API_URL must be a loopback origin.");
+if (hosted) {
+  if (process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_BASE_PATH) {
+    throw new Error("Hosted competition requests must use the gateway origin.");
+  }
+} else {
+  const api = new URL(process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000");
+  if (!["localhost", "127.0.0.1"].includes(api.hostname) || !["http:", "https:"].includes(api.protocol)
+    || api.username || api.password || api.pathname !== "/" || api.search || api.hash) {
+    throw new Error("NEXT_PUBLIC_API_URL must be a loopback origin.");
+  }
 }
 
 const config: NextConfig = {
@@ -18,13 +25,14 @@ const config: NextConfig = {
   devIndicators: false,
   agentRules: false,
   poweredByHeader: false,
-  async headers() {
+  env: { FINFORENSICS_FRONTEND_MODE: mode },
+  ...(hosted ? { output: "export" } : { headers: async () => {
     return [{ source: "/:path*", headers: [
       { key: "X-Frame-Options", value: "DENY" },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "no-referrer" },
     ] }];
-  },
+  } }),
 };
 
 export default config;
