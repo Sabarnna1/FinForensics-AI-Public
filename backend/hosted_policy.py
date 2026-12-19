@@ -75,6 +75,13 @@ def verify_hard_storage(root, maximum, *, mounts=Path("/proc/self/mountinfo")):
     raise ValueError("The workspace and multipart spool must share a verified bounded tmpfs.")
 
 
+def available_bytes(root):
+    if sys.platform != "linux":
+        return None
+    stats = os.statvfs(root)
+    return stats.f_bavail * stats.f_frsize
+
+
 def storage_bytes(root):
     total = 0
     for entry in root.rglob("*"):

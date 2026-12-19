@@ -10,6 +10,7 @@ import sys
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 
+from backend.hosted_config import private_directory
 from .competition_hosted import initialize
 
 
@@ -20,12 +21,21 @@ def main():
     if (origin != "https://" + host or not re.fullmatch(r"[a-z0-9.-]+(?::[0-9]{1,5})?", host)
             or not 1024 <= port <= 65535 or port == 8000):
         raise ValueError("Set a valid HTTPS competition origin and non-privileged public edge port.")
-    runtime = Path("/run/finforensics")
+    runtime = Path(os.getenv("FINFORENSICS_RUNTIME_DIR", "/run/finforensics"))
+    if runtime not in (Path("/run/finforensics"), Path("/dev/shm/finforensics")) or runtime.resolve() != runtime:
+        raise ValueError("Use the packaged runtime directory or its private /dev/shm alternative.")
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    private_directory(runtime)
+    if runtime.stat().st_uid != os.geteuid():
+        raise ValueError("The runtime directory must belong to the service user.")
     root = runtime / "sessions"
     if not root.exists():
         initialize(root)
     spool = runtime / "spool"
     spool.mkdir(mode=0o700, exist_ok=True)
+    private_directory(spool)
+    if spool.stat().st_uid != os.geteuid():
+        raise ValueError("The spool must belong to the service user.")
     token = token_urlsafe(32)
     config = runtime / "nginx.conf"
     template = Path(__file__).with_name("competition-nginx.conf").read_text()

@@ -83,6 +83,23 @@ def test_chunked_limit_and_reservation_are_enforced_before_import(config, monkey
         assert client.get("/api/cases?synthetic=false", headers=edge(config)).json() == []
 
 
+def test_shared_mount_free_space_is_checked_for_creation_and_upload(config, monkeypatch):
+    config = gated(config, monkeypatch)
+    free = [1024**2]
+    monkeypatch.setattr("backend.hosted.available_bytes", lambda _path: free[0])
+    with browser(create_gateway(config)) as client:
+        assert open_workspace(client, config).status_code == 507
+        assert not list((config.root / "workspaces").iterdir())
+        free[0] = 3 * 1024**2
+        assert open_workspace(client, config).status_code == 303
+        assert client.post("/api/import/csv", files={"file": ("case.csv", CSV)},
+                           headers=edge(config)).status_code == 507
+        assert client.get("/api/cases?synthetic=false", headers=edge(config)).json() == []
+        free[0] = 10 * 1024**2
+        assert client.post("/api/import/csv", files={"file": ("case.csv", CSV)},
+                           headers=edge(config)).status_code == 201
+
+
 def test_ingress_uses_authenticated_peer_for_rate_limiting(config, monkeypatch):
     config = gated(config, monkeypatch, creations_per_minute=10)
     gateway = create_gateway(config)

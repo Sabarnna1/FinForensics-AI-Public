@@ -62,6 +62,8 @@ def issue_invite(root, ttl=86400):
     if type(ttl) is not int or not 60 <= ttl <= 172800:
         raise ValueError("Invitation lifetime must be 60 to 172800 seconds.")
     invites, _ = storage_layout(root)
+    if os.name != "nt" and os.geteuid() != invites.stat().st_uid:
+        raise ValueError("Run the invitation command as the owner of the invitation directory.")
     token = token_urlsafe(32)
     invitation = invites / digest(token)
     fd = os.open(invitation, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)

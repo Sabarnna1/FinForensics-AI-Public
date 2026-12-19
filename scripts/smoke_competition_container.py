@@ -44,34 +44,36 @@ def main():
     ):
         assert request(method, path, headers=probe)[0] == 421, (method, path)
     print("Railway alternate Host passes only exact GET and HEAD readiness through the private gateway.")
+    status, headers, page = request("GET", "/access")
+    assert status == 200 and b"/access.css" in page and b"Closing the tab leaves it active" in page
+    assert "style-src 'self'" in next(value for key, value in headers.items()
+                                     if key.lower() == "content-security-policy")
+    assert request("GET", "/access.css")[0] == 200
     invite = getenv("FINFORENSICS_SMOKE_INVITE")
     if invite:
         content_type = {"Content-Type": "application/x-www-form-urlencoded"}
         assert request("POST", "/access", body="", headers=content_type)[0] == 403
         status, headers, _ = request("POST", "/access", body=urlencode({"invite": invite}), headers=content_type)
         assert status == 303, status
-        cookie = next(value for key, value in headers.items() if key.lower() == "set-cookie")
-        assert all(item in cookie.lower() for item in ("secure", "httponly", "samesite=strict"))
-        cookie = cookie.split(";", 1)[0]
-        status, _, body = request("GET", "/workspace/capabilities", cookie=cookie)
-        assert status == 200
-        assert not json.loads(body)["financial_uploads"] and not json.loads(body)["hosted_analysis"]
-        assert request("POST", "/api/import/csv", body="", cookie=cookie, headers=content_type)[0] == 403
-        assert request("POST", "/access/logout", body="", cookie=cookie)[0] == 303
-        assert request("GET", "/api/cases", cookie=cookie)[0] == 401
-        print("Invitation-only runtime accepted one invite, denied public creation and uploads, and revoked the session.")
-        return
-    status, headers, _ = request("POST", "/access", body="", headers={
-        "Content-Type": "application/x-www-form-urlencoded", "X-FinForensics-Edge": "ignored",
-        "X-FinForensics-Peer": "192.0.2.55", "X-Forwarded-For": "203.0.113.9",
-    })
+    else:
+        status, headers, _ = request("POST", "/access", body="", headers={
+            "Content-Type": "application/x-www-form-urlencoded", "X-FinForensics-Edge": "ignored",
+            "X-FinForensics-Peer": "192.0.2.55", "X-Forwarded-For": "203.0.113.9",
+        })
     assert status == 303, status
     cookie = next(value for key, value in headers.items() if key.lower() == "set-cookie")
     assert all(item in cookie.lower() for item in ("secure", "httponly", "samesite=strict"))
     cookie = cookie.split(";", 1)[0]
     status, _, body = request("GET", "/workspace/capabilities", cookie=cookie)
     available = json.loads(body)
-    assert status == 200 and available["financial_uploads"] and not available["hosted_analysis"]
+    uploads = not invite or getenv("FINFORENSICS_SMOKE_UPLOADS") == "1"
+    assert status == 200 and available["financial_uploads"] == uploads and not available["hosted_analysis"]
+    if not uploads:
+        assert request("POST", "/api/import/csv", body="", cookie=cookie, headers=content_type)[0] == 403
+        assert request("POST", "/access/logout", body="", cookie=cookie)[0] == 303
+        assert request("GET", "/api/cases", cookie=cookie)[0] == 401
+        print("Invitation-only runtime denied public creation and uploads, and revoked the session.")
+        return
     boundary = "SyntheticBoundary"
     data = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"case.csv\"\r\n"
             "Content-Type: text/csv\r\n\r\n"

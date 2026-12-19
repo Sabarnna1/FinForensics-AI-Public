@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from ipaddress import ip_address
 from pathlib import Path
 from hmac import compare_digest
+from html import escape
 import logging
 import os
 import re
@@ -22,19 +23,19 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .hosted_config import HostedConfig, PAUSE_MARKER, TOKEN, digest, enabled, private_directory, storage_layout
-from .hosted_policy import MIB, rules, storage_bytes
+from .hosted_policy import MIB, available_bytes, rules, storage_bytes
 from .local_access import SecurityResponseHeaders
 
 COOKIE = "__Host-finforensics"
-ACCESS = """<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FinForensics AI workspace access</title>
-<main><h1>FinForensics AI</h1><h2>Temporary competition workspace</h2>
-<p>Storage is temporary. Closing this page does not delete your workspace.
-To remove it, choose Delete workspace. Download any reports you need first.</p>
-<p>Do not enter confidential information. The workspace lists the capabilities enabled for this session.</p>
-<form method="post" action="/access">{credential}
-<button>Start investigation</button></form></main></html>"""
+ACCESS = """<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinForensics AI – Investigation workspace</title><link rel="stylesheet" href="/access.css"></head>
+<body><main><header><p class="brand">FinForensics <strong>AI</strong></p><h1>Start an investigation</h1></header>
+<section>{alert}<form method="post" action="/access">{credential}<button>Start investigation</button></form>
+<p class="notice">Your workspace expires after {idle} minutes of inactivity or {maximum} minutes total.
+Closing the tab leaves it active. Use Delete workspace to remove it early, and download reports before it expires.</p>
+<p class="notice">Use synthetic or non-confidential data. {processing}</p></section></main></body></html>"""
 INVITE_FORM = """<label for="invite">Individual invitation code</label>
 <input id="invite" name="invite" type="password" autocomplete="off" required maxlength="43">"""
 BODY_DEADLINE = 8
@@ -134,6 +135,13 @@ class Workspaces:
                 self.creations.popleft()
             if len(self.creations) >= self.config.creations_per_minute:
                 return None, 429
+            if self.config.uploads:
+                try:
+                    free = available_bytes(self.root)
+                except OSError:
+                    return None, 503
+                if free is not None and free < WRITE_RESERVATION + self.reservations:
+                    return None, 507
             if self.config.access_mode == "invitation":
                 flag = self.invites / digest(invite)
                 try:
@@ -236,13 +244,26 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
             await registry.reap(all_workspaces=True)
             lock.rmdir()
 
+    def access_page(message="", status=200):
+        credential = INVITE_FORM if config.access_mode == "invitation" else ""
+        alert = f'<p class="alert" role="alert">{escape(message)}</p>' if message else ""
+        processing = ("Hosted AI sends evidence to Groq only after approval." if inference else
+                      "Hosted AI is disabled for this deployment.")
+        return HTMLResponse(
+            ACCESS.format(credential=credential, alert=alert, idle=config.idle // 60,
+                          maximum=config.lifetime // 60, processing=processing),
+            status_code=status, headers={"Content-Security-Policy":
+                "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"},
+        )
+
+    async def access_css(_request):
+        return FileResponse(Path(__file__).with_name("hosted_access.css"), media_type="text/css")
+
     async def access(request):
         if request.url.query:
             return denied(400, "Invitation codes belong in the access form.")
         if request.method == "GET":
-            credential = INVITE_FORM if config.access_mode == "invitation" else ""
-            return HTMLResponse(ACCESS.format(credential=credential), headers={"Content-Security-Policy":
-                "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
+            return access_page()
         if registry.authenticate(request):
             return RedirectResponse("/", 303)
         if request.headers.get("content-type") != "application/x-www-form-urlencoded":
@@ -263,14 +284,19 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
         except OverflowError:
             return denied(413, "The invitation form is too large.")
         except (ValueError, KeyError, ClientDisconnect, TimeoutError):
-            return denied()
+            return access_page("Enter a valid invitation code and try again." if config.access_mode == "invitation"
+                               else "The request could not be read. Try again.", 403)
         token, status = await registry.create(invite)
         if not token:
             if status == 429:
                 response = denied(429, "Workspace creation is temporarily rate limited.")
                 response.headers["Retry-After"] = "60"
                 return response
-            return denied(status, "Workspace unavailable." if status == 503 else "Invitation is invalid or expired.")
+            if status == 403:
+                return access_page("This invitation is invalid, expired or already used. Ask the organizer for a new code.", 403)
+            if status == 507:
+                return access_page("Temporary storage is full. Try again after another workspace closes.", 507)
+            return access_page("The workspace is temporarily unavailable. Try again shortly.", status)
         response = RedirectResponse("/", 303)
         response.set_cookie(COOKIE, token, max_age=config.lifetime, path="/", secure=True, httponly=True, samesite="strict")
         return response
@@ -304,6 +330,7 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
         return FileResponse(icon) if icon.is_file() else denied(404, "Not found.")
 
     app = Starlette(routes=[Route("/", landing), Route("/access", access, methods=["GET", "POST"]),
+                            Route("/access.css", access_css),
                             Route("/access/logout", logout, methods=["POST"]), Route("/favicon.ico", favicon),
                             Route("/workspace/capabilities", capabilities), Route("/readyz", readiness),
                             Mount("/_next/static", app=StaticFiles(directory=config.frontend / "_next" / "static",
@@ -393,8 +420,11 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
                 requested = UPLOAD_RESERVATION if rule[1] == "multipart/form-data" else WRITE_RESERVATION
                 if not path.endswith("/pdf"):
                     try:
+                        reserved = registry.reservations + requested
+                        free = available_bytes(config.root) if config.uploads else None
                         too_full = (storage_bytes(workspace.path) + requested > config.workspace_bytes
-                                    or storage_bytes(config.root) + registry.reservations + requested > config.global_bytes)
+                                    or storage_bytes(config.root) + reserved > config.global_bytes
+                                    or (free is not None and free < reserved))
                     except OSError:
                         return await denied(503, "Workspace storage unavailable.")(scope, receive, send)
                     if too_full:

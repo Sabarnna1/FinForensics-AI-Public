@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import os
 from pathlib import Path
 from threading import Event
 from secrets import token_urlsafe
@@ -48,6 +49,14 @@ def login(client, config, *, code=None):
     return client.post("/access", data={"invite": code or issue_invite(config.root)})
 
 
+@pytest.mark.skipif(os.name == "nt", reason="The deployment owner check uses Unix UIDs")
+def test_invitation_issuer_must_own_private_directory(config, monkeypatch):
+    monkeypatch.setattr(os, "geteuid", lambda: (config.root / "invites").stat().st_uid + 1)
+    with pytest.raises(ValueError, match="owner of the invitation directory"):
+        issue_invite(config.root)
+    assert not list((config.root / "invites").iterdir())
+
+
 def test_authentication_expiry_restart_and_hosted_fail_closed(config, monkeypatch):
     now = [0]
     # Production parameters must ignore an enabled provider or private settings.
@@ -57,6 +66,10 @@ def test_authentication_expiry_restart_and_hosted_fail_closed(config, monkeypatc
     gateway = create_gateway(config, clock=lambda: now[0])
     with browser(gateway) as client:
         assert client.get("/").headers["location"] == "/access"
+        access = client.get("/access")
+        assert "Individual invitation code" in access.text and "Closing the tab leaves it active" in access.text
+        assert "style-src 'self'" in access.headers["content-security-policy"]
+        assert client.get("/access.css").headers["content-type"].startswith("text/css")
         assert client.get("/api/cases").status_code == 401
         assert client.get("/api/cases", headers={"Cookie": COOKIE + "=invalid"}).status_code == 401
         assert client.get("/api/cases", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403

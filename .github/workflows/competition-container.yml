@@ -37,6 +37,23 @@ jobs:
           done
           invite=$(docker exec finforensics-restricted python -m scripts.competition_hosted invite /run/finforensics/sessions --ttl 120)
           FINFORENSICS_SMOKE_INVITE="$invite" python3 scripts/smoke_competition_container.py
+      - name: Verify restricted CSV on a Railway-sized shared-memory mount
+        run: |
+          docker run --detach --name finforensics-shm --memory=1g --cpus=2 --pids-limit=96 \
+            --read-only --cap-drop=ALL --security-opt=no-new-privileges --shm-size=64000000 \
+            -p 127.0.0.1:18080:8080 -e FINFORENSICS_HOSTED_ORIGIN=https://judge.example \
+            -e FINFORENSICS_HOSTED_ACCESS=invitation -e FINFORENSICS_HOSTED_UPLOADS=1 \
+            -e FINFORENSICS_HOSTED_MAX_WORKSPACES=2 -e FINFORENSICS_HOSTED_WORKSPACE_BYTES=16777216 \
+            -e FINFORENSICS_HOSTED_GLOBAL_BYTES=67108864 -e FINFORENSICS_RUNTIME_DIR=/dev/shm/finforensics \
+            finforensics-competition:test
+          trap 'docker rm -f finforensics-shm >/dev/null' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent -H 'Host: judge.example' http://127.0.0.1:18080/readyz >/dev/null; then break; fi
+            sleep 1
+          done
+          invite=$(docker exec finforensics-shm python -m scripts.competition_hosted invite /dev/shm/finforensics/sessions --ttl 120)
+          FINFORENSICS_SMOKE_INVITE="$invite" FINFORENSICS_SMOKE_UPLOADS=1 python3 scripts/smoke_competition_container.py
+          docker exec finforensics-shm df -k /dev/shm/finforensics
       - name: Confirm ordinary ephemeral storage cannot enable uploads
         run: |
           rc=0
