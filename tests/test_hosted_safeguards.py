@@ -100,19 +100,60 @@ def test_shared_mount_free_space_is_checked_for_creation_and_upload(config, monk
                            headers=edge(config)).status_code == 201
 
 
-def test_ingress_uses_authenticated_peer_for_rate_limiting(config, monkeypatch):
-    config = gated(config, monkeypatch, creations_per_minute=10)
+def test_invitation_ingress_limits_failed_attempts_per_transport_peer(config, monkeypatch):
+    config = replace(gated(config, monkeypatch, uploads=False), access_mode="invitation")
     gateway = create_gateway(config)
     with browser(gateway) as a:
         b = browser(gateway)
         b.portal = a.portal
-        assert open_workspace(a, config).status_code == 303
-        assert a.post("/access/logout", headers=edge(config)).status_code == 303
-        assert open_workspace(a, config).status_code == 303
-        assert a.post("/access/logout", headers=edge(config)).status_code == 303
+        assert open_workspace(a, config).status_code == 403
+        assert open_workspace(a, config).status_code == 403
         assert open_workspace(a, config).status_code == 429
-        assert open_workspace(b, config, "192.0.2.6").status_code == 303
+        assert open_workspace(b, config, "192.0.2.6").status_code == 403
         assert a.get("/readyz", headers={**edge(config), "X-FinForensics-Edge": "foreign"}).status_code == 403
+
+
+def test_anonymous_capacity_and_session_request_budgets(config, monkeypatch):
+    config = replace(gated(config, monkeypatch), edge_rate=3, idle=90)
+    now = [0]
+    gateway = create_gateway(config, clock=lambda: now[0])
+    with browser(gateway) as a:
+        b, c = browser(gateway), browser(gateway)
+        b.portal = c.portal = a.portal
+        # The same Railway socket peer can serve both visitors.
+        assert open_workspace(a, config).status_code == 303
+        assert open_workspace(b, config).status_code == 303
+        for peer in ("192.0.2.5", "192.0.2.6", "192.0.2.7"):
+            response = open_workspace(c, config, peer)
+            assert response.status_code == 503
+            assert response.headers["retry-after"] == "60"
+            assert "All workspaces are in use" in response.text
+            assert "Try again" in response.text
+            assert "set-cookie" not in response.headers
+        assert a.get("/access", headers=edge(config)).status_code == 303
+        reuse = open_workspace(a, config)
+        assert reuse.status_code == 303 and "set-cookie" not in reuse.headers
+        for _ in range(3):
+            assert a.get("/api/cases", headers=edge(config)).status_code == 200
+        assert a.get("/api/cases", headers=edge(config, "192.0.2.7")).status_code == 429
+        assert b.get("/api/cases", headers=edge(config)).status_code == 200
+        assert a.get("/readyz", headers=edge(config)).status_code == 200
+
+        # Refreshing within the inactivity window never moves the absolute expiry.
+        for t in (65, 118):
+            now[0] = t
+            assert a.get("/api/cases", headers=edge(config)).status_code == 200
+        now[0] = 120
+        assert a.get("/api/cases", headers=edge(config)).status_code == 401
+        assert open_workspace(c, config).status_code == 303
+        assert len(list((config.root / "workspaces").iterdir())) == 1
+
+        (config.root / ".hosting-paused").touch()
+        assert c.get("/api/cases", headers=edge(config)).status_code == 503
+        assert open_workspace(a, config).status_code == 503
+        assert c.get("/readyz", headers=edge(config)).status_code == 200
+        assert c.post("/access/logout", headers=edge(config)).status_code == 303
+        assert not list((config.root / "workspaces").iterdir())
 
 
 def test_production_ledger_requires_existing_private_state_and_retains_ambiguity(tmp_path):

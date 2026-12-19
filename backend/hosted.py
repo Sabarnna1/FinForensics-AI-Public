@@ -32,7 +32,8 @@ ACCESS = """<!doctype html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FinForensics AI – Investigation workspace</title><link rel="stylesheet" href="/access.css"></head>
 <body><main><header><p class="brand">FinForensics <strong>AI</strong></p><h1>Start an investigation</h1></header>
-<section>{alert}<form method="post" action="/access">{credential}<button>Start investigation</button></form>
+<section>{alert}<form method="post" action="/access">{credential}<button>{action}</button></form>
+{capabilities}
 <p class="notice">Your workspace expires after {idle} minutes of inactivity or {maximum} minutes total.
 Closing the tab leaves it active. Use Delete workspace to remove it early, and download reports before it expires.</p>
 <p class="notice">Use synthetic or non-confidential data. {processing}</p></section></main></body></html>"""
@@ -60,6 +61,17 @@ class Workspace:
     requests: int = 0
     revoked: bool = False
     lane: asyncio.Lock = field(default_factory=asyncio.Lock)
+    reads: deque = field(default_factory=deque)
+    writes: deque = field(default_factory=deque)
+
+
+def admit_rate(events, now, maximum):
+    while events and events[0] <= now - 60:
+        events.popleft()
+    if len(events) >= maximum:
+        return False
+    events.append(now)
+    return True
 
 
 def remove_workspace(root, path):
@@ -93,11 +105,7 @@ class Workspaces:
         key = (identity, action)
         if key not in self.clients and len(self.clients) >= MAX_RATE_KEYS:
             return False
-        events = self.clients.setdefault(key, deque())
-        if len(events) >= maximum:
-            return False
-        events.append(now)
-        return True
+        return admit_rate(self.clients.setdefault(key, deque()), now, maximum)
 
     def paused(self):
         marker = self.config.root / PAUSE_MARKER
@@ -244,16 +252,23 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
             await registry.reap(all_workspaces=True)
             lock.rmdir()
 
-    def access_page(message="", status=200):
+    def access_page(message="", status=200, retry_after=None):
         credential = INVITE_FORM if config.access_mode == "invitation" else ""
         alert = f'<p class="alert" role="alert">{escape(message)}</p>' if message else ""
         processing = ("Hosted AI sends evidence to Groq only after approval." if inference else
                       "Hosted AI is disabled for this deployment.")
+        capabilities = ("<p class=\"notice\">Import a financial CSV or enter figures manually. "
+                        "The runnable release supports workbooks, annual reports and documentary investigations.</p>"
+                        if config.uploads else "")
+        headers = {"Content-Security-Policy":
+                   "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}
+        if retry_after is not None:
+            headers["Retry-After"] = str(retry_after)
         return HTMLResponse(
             ACCESS.format(credential=credential, alert=alert, idle=config.idle // 60,
-                          maximum=config.lifetime // 60, processing=processing),
-            status_code=status, headers={"Content-Security-Policy":
-                "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"},
+                          maximum=config.lifetime // 60, processing=processing, capabilities=capabilities,
+                          action="Try again" if status in {429, 503, 507} else "Start investigation"),
+            status_code=status, headers=headers,
         )
 
     async def access_css(_request):
@@ -262,15 +277,15 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
     async def access(request):
         if request.url.query:
             return denied(400, "Invitation codes belong in the access form.")
-        if request.method == "GET":
-            return access_page()
         if registry.authenticate(request):
             return RedirectResponse("/", 303)
+        if request.method in {"GET", "HEAD"}:
+            return access_page()
         if request.headers.get("content-type") != "application/x-www-form-urlencoded":
-            return denied(415, "Use the invitation form.")
+            return denied(415, "Use the access form.")
         try:
             if registry.ingesting.locked():
-                return denied(429, "Another request body is being received.")
+                return access_page("Another request is being received. Try again shortly.", 429, 5)
             async with registry.ingesting:
                 body = await limited_body(request, 128)
             invite = None
@@ -282,21 +297,23 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
             elif body:
                 raise ValueError
         except OverflowError:
-            return denied(413, "The invitation form is too large.")
+            return denied(413, "The access form is too large.")
         except (ValueError, KeyError, ClientDisconnect, TimeoutError):
             return access_page("Enter a valid invitation code and try again." if config.access_mode == "invitation"
                                else "The request could not be read. Try again.", 403)
         token, status = await registry.create(invite)
         if not token:
             if status == 429:
-                response = denied(429, "Workspace creation is temporarily rate limited.")
-                response.headers["Retry-After"] = "60"
-                return response
+                return access_page("Workspace creation is temporarily rate limited. Try again in a minute.", 429, 60)
             if status == 403:
                 return access_page("This invitation is invalid, expired or already used. Ask the organizer for a new code.", 403)
             if status == 507:
                 return access_page("Temporary storage is full. Try again after another workspace closes.", 507)
-            return access_page("The workspace is temporarily unavailable. Try again shortly.", status)
+            if registry.paused():
+                return access_page("Investigations are temporarily paused. Try again later.", 503, 60)
+            if len(registry.sessions) >= config.max_workspaces:
+                return access_page("All workspaces are in use. Try again after another workspace closes or expires.", 503, 60)
+            return access_page("The workspace is temporarily unavailable. Try again shortly.", status, 60)
         response = RedirectResponse("/", 303)
         response.set_cookie(COOKIE, token, max_age=config.lifetime, path="/", secure=True, httponly=True, samesite="strict")
         return response
@@ -367,14 +384,15 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
                 identity = None
             if identity is None:
                 return await denied()(scope, receive, send)
-            if path.startswith("/api/") or path == "/access" and request.method == "POST":
-                action = "creation" if path == "/access" else "write" if request.method == "POST" else "read"
-                cap = min(2, config.edge_rate) if action == "creation" else config.edge_rate
-                if not registry.admit_client(identity, action, cap):
-                    return await denied(429, "Too many requests. Try again in a minute.")(scope, receive, send)
-        if registry.paused() and path != "/access/logout":
-            return await denied(503, "Competition workspaces are paused.")(scope, receive, send)
+            if (config.access_mode == "invitation" and path == "/access" and request.method == "POST"
+                    and not registry.authenticate(request) and not registry.admit_client(identity, "creation", 2)):
+                return await access_page("Wait a minute before trying another invitation.", 429, 60)(scope, receive, send)
         inner_scope = {**scope, "scheme": "https"}
+        is_readiness = path == "/readyz" and request.method in {"GET", "HEAD"} and not request.url.query
+        if registry.paused() and not is_readiness and path not in {"/access/logout", "/access.css"}:
+            if path in {"/", "/access"}:
+                return await access_page("Investigations are temporarily paused. Try again later.", 503, 60)(scope, receive, send)
+            return await denied(503, "Competition workspaces are paused.")(scope, receive, send)
         if not path.startswith("/api/"):
             return await app(inner_scope, receive, send)
 
@@ -396,8 +414,11 @@ def create_gateway(config, *, test_uploads=False, clock=monotonic, workspace_fac
                 headers.getlist("content-length") not in ([], ["0"]) or "transfer-encoding" in headers):
             return await denied(400, "This route does not accept a request body.")(scope, receive, send)
 
-        if not registry.permitted(workspace):
-            return await denied(401, "Workspace session expired. Open /access.")(scope, receive, send)
+        activity = workspace.writes if request.method == "POST" else workspace.reads
+        if not admit_rate(activity, clock(), config.edge_rate):
+            response = denied(429, "This workspace has reached its request limit. Try again in a minute.")
+            response.headers["Retry-After"] = "60"
+            return await response(scope, receive, send)
         if workspace.requests >= 3:
             return await denied(429, "The workspace is busy. Try again.")(scope, receive, send)
         workspace.requests += 1
