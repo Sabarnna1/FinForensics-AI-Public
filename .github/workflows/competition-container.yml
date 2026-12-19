@@ -23,6 +23,20 @@ jobs:
           python3 scripts/smoke_competition_container.py
           docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}} {{.PIDs}}' finforensics-smoke
           docker exec finforensics-smoke df -k /run/finforensics
+      - name: Verify the invitation-only deployment on ordinary ephemeral storage
+        run: |
+          docker run --detach --name finforensics-restricted --memory=1g --cpus=2 --pids-limit=96 \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            -p 127.0.0.1:18080:8080 -e FINFORENSICS_HOSTED_ORIGIN=https://judge.example \
+            -e FINFORENSICS_HOSTED_ACCESS=invitation -e FINFORENSICS_HOSTED_UPLOADS=0 \
+            -e FINFORENSICS_HOSTED_INFERENCE=0 finforensics-competition:test
+          trap 'docker rm -f finforensics-restricted >/dev/null' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent -H 'Host: judge.example' http://127.0.0.1:18080/readyz >/dev/null; then break; fi
+            sleep 1
+          done
+          invite=$(docker exec finforensics-restricted python -m scripts.competition_hosted invite /run/finforensics/sessions --ttl 120)
+          FINFORENSICS_SMOKE_INVITE="$invite" python3 scripts/smoke_competition_container.py
       - name: Confirm ordinary ephemeral storage cannot enable uploads
         run: |
           rc=0

@@ -2,6 +2,8 @@
 
 from http.client import HTTPConnection
 import json
+from os import getenv
+from urllib.parse import urlencode
 from time import monotonic, sleep
 
 
@@ -31,6 +33,34 @@ def main():
     print(f"Container readiness seconds: {monotonic() - started:.2f}")
     assert request("GET", "/api/cases")[0] == 401
     assert request("GET", "/readyz", headers={"Host": "foreign.example"})[0] == 421
+    probe = {"Host": "healthcheck.railway.app"}
+    assert request("GET", "/readyz", headers=probe)[0] == 200
+    assert request("HEAD", "/readyz", headers=probe)[0] == 200
+    assert request("GET", "/readyz", headers=probe)[2] == b'{"status":"ready"}'
+    for method, path in (
+        ("POST", "/readyz"), ("GET", "/readyz?detail=1"), ("GET", "/readyz/"),
+        ("GET", "/"), ("POST", "/access"), ("GET", "/api/cases"),
+        ("GET", "/workspace/capabilities"), ("GET", "/_next/static/probe.js"),
+    ):
+        assert request(method, path, headers=probe)[0] == 421, (method, path)
+    print("Railway alternate Host passes only exact GET and HEAD readiness through the private gateway.")
+    invite = getenv("FINFORENSICS_SMOKE_INVITE")
+    if invite:
+        content_type = {"Content-Type": "application/x-www-form-urlencoded"}
+        assert request("POST", "/access", body="", headers=content_type)[0] == 403
+        status, headers, _ = request("POST", "/access", body=urlencode({"invite": invite}), headers=content_type)
+        assert status == 303, status
+        cookie = next(value for key, value in headers.items() if key.lower() == "set-cookie")
+        assert all(item in cookie.lower() for item in ("secure", "httponly", "samesite=strict"))
+        cookie = cookie.split(";", 1)[0]
+        status, _, body = request("GET", "/workspace/capabilities", cookie=cookie)
+        assert status == 200
+        assert not json.loads(body)["financial_uploads"] and not json.loads(body)["hosted_analysis"]
+        assert request("POST", "/api/import/csv", body="", cookie=cookie, headers=content_type)[0] == 403
+        assert request("POST", "/access/logout", body="", cookie=cookie)[0] == 303
+        assert request("GET", "/api/cases", cookie=cookie)[0] == 401
+        print("Invitation-only runtime accepted one invite, denied public creation and uploads, and revoked the session.")
+        return
     status, headers, _ = request("POST", "/access", body="", headers={
         "Content-Type": "application/x-www-form-urlencoded", "X-FinForensics-Edge": "ignored",
         "X-FinForensics-Peer": "192.0.2.55", "X-Forwarded-For": "203.0.113.9",
