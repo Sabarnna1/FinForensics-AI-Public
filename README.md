@@ -6,7 +6,26 @@ A research-driven financial forensic intelligence workspace for Indian listed co
 
 > **Competition MVP.** The local release runs the production application on synthetic inputs with a dedicated SQLite v8 workspace. Hosted inference is disabled and no Groq API key is required. The competition build is feature-frozen while the XLRI PGDM Finance capstone continues.
 
+[Live anonymous demo](https://adventurous-endurance-production-933ea08b.up.railway.app) · [Published GitHub Release](https://github.com/Sabarnna1/FinForensics-AI-Public/releases/tag/v1.0.0-competition) · [Download runnable ZIP](https://github.com/Sabarnna1/FinForensics-AI-Public/releases/download/v1.0.0-competition/FinForensics-AI-v1.0.0-competition-source.zip) · [SHA-256 checksum](https://github.com/Sabarnna1/FinForensics-AI-Public/releases/download/v1.0.0-competition/FinForensics-AI-v1.0.0-competition-source.sha256)
+
+**Public CI** · [Permanent release](https://github.com/Sabarnna1/FinForensics-AI-Public/actions/runs/50110401835) · [Hosted backend and frontend](https://github.com/Sabarnna1/FinForensics-AI-Public/actions/runs/50487669573) · [Hosted Docker build and acceptance](https://github.com/Sabarnna1/FinForensics-AI-Public/actions/runs/50487669563)
+
 [Competition repository and historical verification](docs/publication-provenance.md)
+
+## Choose a competition walkthrough
+
+| Capability | Permanent Windows release | Anonymous Railway demonstration |
+|---|---|---|
+| Access and storage | Localhost with a dedicated SQLite v8 workspace and five synthetic cases | Start without an account or invitation. Workspaces are isolated and temporary. |
+| Financial inputs | Supported Excel workbooks, CSV and manual entry | CSV and manual entry |
+| Financial screening | Deterministic screening | Deterministic screening |
+| Documentary evidence | Reviewed annual-report PDFs, bounded native extraction, lexical retrieval and optional local semantic retrieval | Documentary upload, extraction and retrieval are disabled |
+| Reports | Financial-only and integrated investigations with offline PDF export | Financial-only investigations with PDF download |
+| AI | Source-only by default. Optional Groq calls require configuration and consent. | Groq inference is disabled |
+
+### Using the Railway demonstration
+
+Click **Start investigation**. Use synthetic or non-confidential inputs only. The demo has **two workspace slots**. If both are occupied, retry after one closes or expires. Sessions expire after **20 minutes of inactivity** or **60 minutes total**. Download reports before expiry and use **Delete workspace** when finished. Closing the tab leaves the workspace active until it expires. Hosted Excel imports, annual-report PDF uploads and Groq inference are disabled. The permanent ZIP contains the complete judging walkthrough and is the fallback when trial hosting is unavailable.
 
 ## Run the competition demo on Windows
 
@@ -18,6 +37,8 @@ py -3.13 -m venv .venv
 npm.cmd ci
 .venv\Scripts\python.exe -m scripts.local_release
 ```
+
+If the Windows `py` launcher is unavailable, use `python -m venv .venv` after confirming that `python --version` reports Python 3.13. If Python 3.13 is outside your PATH, invoke its installed `python.exe` by its full path with `-m venv .venv`. Then run the remaining commands above.
 
 Open [the local dashboard](http://127.0.0.1:3000) after both services are ready. Ports 3000 and 8000 must be free. The launcher builds the production frontend and initializes the synthetic v8 workspace on first launch. Keep its terminal open. Press Enter or Ctrl+C there to stop both services. Relaunch from the same directory to reopen saved reports.
 
@@ -42,7 +63,7 @@ The five **My cases** entries are synthetic. Financial calculations, original PD
 
 Financial ratios alone cannot establish misconduct. Annual reports and prospectuses contain accounting policies, audit observations, related-party disclosures and explanations that may contextualise financial abnormalities. This project aims to connect those sources while preserving numerical accuracy, provenance and uncertainty.
 
-## Current capabilities
+## Local application capabilities
 
 | Capability | Description |
 |---|---|
@@ -122,7 +143,7 @@ Research findings must be verified and consolidated before implementation. Histo
 | Validation | Pydantic, pytest, generated OpenAPI/TypeScript contracts |
 | Version control | Git, GitHub Actions |
 
-## Analysis workflow
+## Local analysis workflow
 
 1. Open **Add financials → Original workbooks** and upload one issuer's financial workbooks.
 2. Review mappings, units, fiscal periods and reporting basis. Confirm the import within the staging window (15 minutes by default).
@@ -149,9 +170,11 @@ npm run build
 npm run test:e2e
 ```
 
-The [verified local-release checkpoint CI (original private CI)](https://github.com/Sabarnna1/FinForensics-AI/actions/runs/49871568028) reported 517 backend tests passed, nine skipped and two warnings. Frontend checks passed, and eight focused headless release checks passed separately. Some development tests use private coursework or workbooks excluded from Git. The five-case release demonstration is self-contained after installation.
+The frozen runnable release at `b87d19bdc5280de282b7741b566d643e4724568b` passed **517 backend CI tests**, with 9 skipped and 2 warnings. Its frontend checks and eight separate headless release checks passed. The deployed hosted checkpoint at `3b34d59f8b3123b48348aa38638b1929f7be1fdf` passed **531 backend CI tests**, with 9 skipped and 2 warnings. Frontend and Docker acceptance passed for that checkpoint. The original private CI remains historical evidence. The public runs above verify the privacy-normalized release and hosted checkpoints.
 
-In the [bounded synthetic evaluation](docs/phase-2.5-evaluation.md), 86/86 eligible financial values reconciled, documentary coverage was 5/7, and integrated coverage was 4/6. Semantic retrieval returned unrelated candidates on all five negative queries. Application validation withheld both hosted drafts, and preliminary review found zero grounded and useful leads across nine generated leads. The evaluation establishes no fraud-detection accuracy or independently validated analytical superiority.
+Some development tests use private coursework or workbooks excluded from Git. The five-case release demonstration is self-contained after installation.
+
+In the [bounded synthetic evaluation](docs/phase-2.5-evaluation.md), **86/86 eligible synthetic financial calculations reconciled**, documentary coverage was 5/7, and integrated coverage was 4/6. Semantic retrieval returned unrelated candidates on all five negative queries. Application validation withheld both hosted drafts, and preliminary review found zero grounded and useful leads across nine generated leads. The evaluation establishes no fraud-detection accuracy or independently validated analytical superiority.
 
 After changing API schemas, run `npm run api:generate`. For existing databases, consult the migration guide before upgrading.
 
@@ -181,7 +204,10 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 - [ ] Evaluate optional hybrid retrieval
 - [ ] Research-backed hybrid forensic investigations
 - [ ] Point-in-time historical evaluation and comparative benchmarks
-- [ ] Secure public beta with authentication, isolation and resource limits
+- [x] Publish the permanent runnable ZIP and checksum at the frozen competition tag
+- [x] Validate the Docker build and deploy the bounded Railway demonstration
+- [x] Isolate temporary workspaces with expiry and deletion
+- [x] Verify anonymous CSV-to-report access and graceful handling when both slots are in use
 
 ## Documentation
 
@@ -208,10 +234,12 @@ After changing API schemas, run `npm run api:generate`. For existing databases, 
 
 FinForensics AI is a research and decision-support tool, not an audit opinion, fraud determination, investment recommendation or substitute for professional judgement. Warning signals indicate areas for further investigation; they do not establish intent or misconduct. Model applicability, missing evidence and legitimate alternative explanations matter.
 
-The current application is intended for localhost. AI calls are opt-in and send scoped financial evidence to the configured provider. Raw workbooks, credentials, local databases and private research materials are excluded from the repository. Public hosting requires additional security, storage and privacy controls. Do not expose the current local API directly to the internet.
+**Local release.** The competition launcher binds to localhost and runs in source-only mode. Optional AI calls send scoped financial evidence to the configured provider after explicit consent. Keep credentials outside Git and the local API on loopback. Raw workbooks, local databases and private research materials are excluded from this repository.
+
+**Public Railway demo.** Upload only synthetic or non-confidential data. The demo stores workspace data temporarily on Railway, isolates workspaces and disables hosted inference. Download any needed reports before workspace expiry or deletion. The public demo is capacity-limited and designed for the competition walkthrough.
 
 ## Project author
 
 **Sabarnna Sen** — data engineering and finance research.
 
-The competition checkpoint is a local engineering milestone for the continuing academic capstone. Publication and software licensing are separate decisions.
+The published competition release is an engineering milestone for the continuing academic capstone. Publication and software licensing are separate decisions.
